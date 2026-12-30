@@ -117,10 +117,9 @@ GitHub Pages의 기본 프로젝트 주소로 배포할 때는 아래 순서를 
 
 ## 8. YD 콘텐츠 자동 갱신
 
-저장소 **Settings → Secrets and variables → Actions**에서 다음 값을 입력합니다.
+기본 배포는 `server.youthmarketvn.com`에서 공개 배너와 공지·프로모션을 조회합니다. 신상품은 기존 홈페이지와 같은 스카이가든점의 공개 신제품 카테고리에서 조회하며, 원본이 빈 목록을 반환하면 홈페이지에도 빈 상태가 표시됩니다.
 
-- **Variables**의 `YD_CONTENT_API_URL`은 운영 중인 HTTPS 콘텐츠 API 주소입니다.
-- **Secrets**의 `YD_CONTENT_API_KEY`는 해당 API의 조회용 키입니다. 워크플로가 이 키를 `X-API-Key` 헤더로 사용합니다.
+별도의 통합 콘텐츠 API를 사용하려면 저장소 **Settings → Secrets and variables → Actions**에서 `YD_CONTENT_API_URL` 변수와 `YD_CONTENT_API_KEY` 시크릿을 함께 설정하세요.
 
 배포 워크플로는 베트남 시간 00:17, 06:17, 12:17, 18:17에 실행됩니다. 바로 갱신하려면 **Actions → Deploy static Youth Market site to Pages → Run workflow**에서 `main`을 선택하세요.
 

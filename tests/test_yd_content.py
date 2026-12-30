@@ -4,9 +4,10 @@ from pathlib import Path
 import unittest
 from unittest.mock import patch
 from urllib.error import HTTPError
+from urllib.parse import parse_qs, urlsplit
 
 import build
-from yd_content import NoRedirect, YDContentError, fetch_content, normalize_feed
+from yd_content import NEW_PRODUCT_CATEGORY, NoRedirect, YDContentError, fetch_content, normalize_feed
 
 
 URL = 'https://yd.example.com/api/site_content.php'
@@ -76,6 +77,50 @@ class YDContentTests(unittest.TestCase):
         sources['notices'] = []
         sources['promotions'] = [{'title': 'An old promotion'}]
         self.assertEqual(normalize_feed(sources, URL)['promotions'], [])
+
+    @patch('yd_content.request_json')
+    def test_public_routes_use_the_original_store_category_and_publication_filters(self, request):
+        def listing(rows, pages=1):
+            return {'list': rows, 'pageInfo': {'totalPage': pages}}
+
+        def response(url):
+            parsed = urlsplit(url)
+            args = parse_qs(parsed.query)
+            self.assertEqual(parsed.hostname, 'server.youthmarketvn.com')
+            if parsed.path == '/admin/banner':
+                return listing([
+                    {'isActive': True, 'titleKr': 'Homepage banner', 'fileKr': {'storedFileName': 'public.png'}},
+                    {'isActive': False, 'titleKr': 'Hidden banner', 'fileKr': {'storedFileName': 'hidden.png'}},
+                ])
+            if parsed.path == '/admin/notice':
+                return listing([{'isShow': True, 'titleKr': 'A real notice', 'contentKr': 'Public message'}])
+            if parsed.path == '/admin/promo':
+                return listing([
+                    {'isActive': True, 'isShow': True, 'storeNo': 3, 'contentKr': 'Published store promo'},
+                    {'isActive': True, 'isShow': True, 'storeNo': 42, 'contentKr': 'Other store promo'},
+                    {'isActive': True, 'isShow': False, 'storeNo': 1, 'contentKr': 'Private draft'},
+                ])
+            self.assertEqual(parsed.path, '/store/product')
+            self.assertEqual(args['storeNo'], ['1'])
+            self.assertEqual(args['isShow'], ['true'])
+            if args['page'] == ['1']:
+                return listing([{'nameKr': 'Ordinary product', 'categoryKr': 'Groceries'}], pages=2)
+            return listing([
+                {'nameKr': 'New item', 'nameVn': 'Mặt hàng mới', 'categoryKr': NEW_PRODUCT_CATEGORY,
+                 'isShow': True, 'price': 19900, 'discountPrice': 16900,
+                 'file': {'storedFileName': 'product.png'}},
+                {'nameKr': 'Hidden product', 'categoryKr': NEW_PRODUCT_CATEGORY, 'isShow': False},
+            ], pages=2)
+
+        request.side_effect = response
+        filtered = fetch_content()
+        self.assertEqual([item['alt'] for item in filtered['banners']], ['Homepage banner'])
+        self.assertTrue(filtered['banners'][0]['image'].endswith('/origin/public.png'))
+        self.assertEqual([item['title'] for item in filtered['promotions']], ['A real notice', 'Published store promo'])
+        self.assertEqual(len(filtered['new_products']), 1)
+        self.assertEqual(filtered['new_products'][0]['name']['vi'], 'Mặt hàng mới')
+        self.assertEqual(filtered['new_products'][0]['price'], 16900)
+        self.assertEqual(request.call_count, 5)
 
     @patch('yd_content.build_opener')
     def test_fetch_sends_header_only_to_configured_https_url(self, opener_factory):

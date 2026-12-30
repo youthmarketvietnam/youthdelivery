@@ -7,12 +7,18 @@ from http.client import HTTPException
 import json
 import re
 from urllib.error import HTTPError, URLError
-from urllib.parse import parse_qsl, urljoin, urlsplit
+from urllib.parse import parse_qsl, quote, unquote, urlencode, urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
 MAX_RESPONSE_BYTES = 2 * 1024 * 1024
 FEED_FIELDS = ('banners', 'new_products', 'notices')
+YD_ORIGIN = 'https://server.youthmarketvn.com'
+IMAGE_ORIGIN = 'https://union-global.s3.ap-east-1.amazonaws.com/origin/'
+SHOP_ORIGIN = 'https://user.youthmarketvn.com'
+MAIN_STORE = 1
+PROMOTION_STORES = {'1', '3'}
+NEW_PRODUCT_CATEGORY = '🔥따끈따끈한 신제품'
 
 
 class YDContentError(ValueError):
@@ -195,16 +201,11 @@ def normalize_feed(payload, base_url):
     return result
 
 
-def fetch_content(api_url, api_key):
-    if not api_url or not api_key:
-        raise YDContentError('Set YD_CONTENT_API_URL and the YD_CONTENT_API_KEY secret in GitHub Actions.')
-    endpoint = https_address(api_url)
-    if not endpoint or endpoint.fragment:
-        raise YDContentError('YD_CONTENT_API_URL must be an HTTPS content API URL.')
-    if any(ord(char) < 32 or ord(char) > 126 for char in api_key):
-        raise YDContentError('YD_CONTENT_API_KEY must be a single-line API key.')
-
-    request = Request(api_url, headers={'Accept': 'application/json', 'X-API-Key': api_key})
+def request_json(url, api_key=None):
+    headers = {'Accept': 'application/json'}
+    if api_key:
+        headers['X-API-Key'] = api_key
+    request = Request(url, headers=headers)
     try:
         with build_opener(NoRedirect()).open(request, timeout=20) as response:
             raw = response.read(MAX_RESPONSE_BYTES + 1)
@@ -215,11 +216,159 @@ def fetch_content(api_url, api_key):
 
     if len(raw) > MAX_RESPONSE_BYTES:
         raise YDContentError('YD content response exceeded the maximum size.')
-    if len(api_key) >= 12 and api_key.encode('ascii') in raw:
+    if api_key and len(api_key) >= 12 and api_key.encode('ascii') in raw:
         raise YDContentError('YD returned the API credential in its response.')
     try:
-        payload = json.loads(raw)
+        return json.loads(raw)
     except (UnicodeError, ValueError):
         raise YDContentError('YD returned a response that was not JSON.') from None
-    return normalize_feed(payload, api_url)
 
+
+def fetch_content(api_url=None, api_key=None):
+    if not api_url and not api_key:
+        return fetch_public_content()
+    if not api_url or not api_key:
+        raise YDContentError('Set both YD_CONTENT_API_URL and the YD_CONTENT_API_KEY secret, or leave both unset.')
+    endpoint = https_address(api_url)
+    if not endpoint or endpoint.fragment:
+        raise YDContentError('YD_CONTENT_API_URL must be an HTTPS content API URL.')
+    if any(ord(char) < 32 or ord(char) > 126 for char in api_key):
+        raise YDContentError('YD_CONTENT_API_KEY must be a single-line API key.')
+    return normalize_feed(request_json(api_url, api_key), api_url)
+
+
+def is_published(row):
+    truthy = {'1', 'true', 'y', 'yes', 'on'}
+    return (
+        all(key not in row or str(row[key]).strip().lower() in truthy
+            for key in ('isActive', 'active', 'isShow'))
+        and not any(str(row.get(key)).strip().lower() in truthy
+                    for key in ('isDeleted', 'isDelete', 'deleted'))
+    )
+
+
+def file_image(file):
+    if not isinstance(file, dict):
+        return ''
+    direct = first_text(file, ('url', 'fileUrl', 'imageUrl', 'imgUrl', 'thumbUrl', 'thumbnailUrl'))
+    if direct:
+        return direct
+    name = first_text(file, ('storedFileName',))
+    if not name or name.startswith(('https://', '//')):
+        return name
+    if name.startswith('http://') or {'..', '.'} & set(unquote(name).split('/')):
+        return ''
+    return IMAGE_ORIGIN + quote(name.lstrip('/'), safe='/%-._~')
+
+
+def product_category(row):
+    category = row.get('category')
+    keys_ko = ('categoryKr', 'categoryNameKr', 'productCategoryKr', 'productCategoryNameKr', 'nameKr')
+    keys_vi = ('categoryVn', 'categoryNameVn', 'productCategoryVn', 'productCategoryNameVn')
+    if isinstance(category, dict):
+        return first_text(category, keys_ko), first_text(category, keys_vi + ('nameVn',))
+    return (
+        category.strip() if isinstance(category, str) else first_text(row, keys_ko[:-1]),
+        first_text(row, keys_vi),
+    )
+
+
+def product_price(row):
+    def number(keys):
+        for key in keys:
+            try:
+                value = Decimal(str(row.get(key)))
+                if value.is_finite() and 0 < value < 10**12:
+                    return value
+            except (InvalidOperation, ValueError):
+                continue
+        return None
+
+    original = number(('price', 'originalPrice', 'regularPrice', 'originPrice', 'normalPrice', 'consumerPrice'))
+    sale = number(('discountPrice', 'discountedPrice', 'salePrice', 'sellingPrice', 'salesPrice', 'finalPrice', 'orderPrice'))
+    discount = number(('discountRate', 'discountPercent', 'discountPercentage'))
+    if sale is None and original is not None and discount is not None:
+        rate = discount / 100 if discount > 1 else discount
+        if 0 < rate < 1:
+            sale = original * (1 - rate)
+    return format(sale if sale is not None else original, 'f') if sale is not None or original is not None else None
+
+
+def get_listing(path, **params):
+    url = YD_ORIGIN + path + '?' + urlencode(params)
+    response = request_json(url)
+    if not isinstance(response, dict) or not isinstance(response.get('list'), list):
+        raise YDContentError(f'YD returned an invalid list for {path}.')
+    rows = response['list']
+    if any(not isinstance(row, dict) for row in rows):
+        raise YDContentError(f'YD returned an invalid record for {path}.')
+    paging = response.get('pageInfo', {})
+    total = paging.get('totalPage', 1) if isinstance(paging, dict) else 1
+    if type(total) is not int or total < 0:
+        raise YDContentError(f'YD returned invalid pagination for {path}.')
+    return rows, total
+
+
+def fetch_public_products():
+    products = []
+    page = 1
+    total = 1
+    while page <= min(total, 20) and len(products) < 30:
+        rows, total = get_listing('/store/product', storeNo=MAIN_STORE, userNo=MAIN_STORE,
+                                  isShow='true', limit=100, page=page)
+        for row in rows:
+            category_ko, category_vi = product_category(row)
+            if not is_published(row) or category_ko != NEW_PRODUCT_CATEGORY:
+                continue
+            image = first_text(row, ('imageUrl', 'imgUrl', 'thumbUrl', 'thumbnailUrl')) or file_image(row.get('file'))
+            if not image and isinstance(row.get('files'), list):
+                image = next((image for file in row['files'] if (image := file_image(file))), '')
+            products.append({
+                'name_kr': first_text(row, ('nameKr', 'productName', 'name', 'title')),
+                'name_vn': first_text(row, ('nameVn',)),
+                'name_en': first_text(row, ('nameEn',)),
+                'category_kr': category_ko,
+                'category_vn': category_vi,
+                'price': product_price(row),
+                'image_url': image,
+            })
+            if len(products) == 30:
+                break
+        page += 1
+    return products
+
+
+def adapt_notice(row, is_promotion=False):
+    store = str(row.get('storeNo'))
+    return {
+        'title': first_text(row, ('titleKr', 'title', 'subject', 'name')),
+        'title_vn': first_text(row, ('titleVn',)),
+        'title_en': first_text(row, ('titleEn',)),
+        'body': first_text(row, ('contentKr', 'body', 'content')),
+        'body_vn': first_text(row, ('contentVn',)),
+        'body_en': first_text(row, ('contentEn',)),
+        'published_at': first_text(row, ('regDate', 'createdAt', 'publishedAt', 'startDate')),
+        'link_url': f'{SHOP_ORIGIN}/shop/{store}/product' if is_promotion else first_text(row, ('linkUrl', 'url')),
+    }
+
+
+def fetch_public_content():
+    raw_banners, _ = get_listing('/admin/banner', limit=10, page=1)
+    raw_notices, _ = get_listing('/admin/notice', limit=10, page=1)
+    raw_promotions, _ = get_listing('/admin/promo', limit=50, page=1, startDate='', endDate='', searchText='')
+    banners = [
+        {
+            'title': first_text(row, ('titleKr', 'titleVn', 'title')),
+            'image_url': file_image(row.get('fileKr')) or file_image(row.get('file')),
+            'image_url_vn': file_image(row.get('fileVn')),
+            'link_url': first_text(row, ('linkUrl', 'url', 'targetUrl')),
+        }
+        for row in raw_banners if is_published(row)
+    ]
+    notices = [adapt_notice(row) for row in raw_notices if is_published(row)]
+    notices.extend(adapt_notice(row, is_promotion=True) for row in raw_promotions
+                   if is_published(row) and str(row.get('storeNo')) in PROMOTION_STORES)
+    return normalize_feed(
+        {'ok': True, 'banners': banners, 'new_products': fetch_public_products(), 'notices': notices},
+        YD_ORIGIN,
+    )
