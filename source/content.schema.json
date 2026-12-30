@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Public static Youth Market content",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["banners", "new_products", "promotions", "reviews", "stores"],
+  "properties": {
+    "banners": {"type": "array", "items": {"$ref": "#/$defs/banner"}},
+    "new_products": {"type": "array", "items": {"$ref": "#/$defs/product"}},
+    "promotions": {"type": "array", "items": {"$ref": "#/$defs/promotion"}},
+    "reviews": {"type": "array", "items": {"$ref": "#/$defs/review"}},
+    "stores": {"type": "array", "items": {"$ref": "#/$defs/store"}}
+  },
+  "$defs": {
+    "string": {"type": "string", "minLength": 1},
+    "text": {"oneOf": [
+      {"$ref": "#/$defs/string"},
+      {"type": "object", "additionalProperties": false, "required": ["ko", "vi", "en"], "properties": {
+        "ko": {"$ref": "#/$defs/string"}, "vi": {"$ref": "#/$defs/string"}, "en": {"$ref": "#/$defs/string"}
+      }}
+    ]},
+    "banner": {"type": "object", "additionalProperties": false, "required": ["image", "alt"], "properties": {
+      "image": {"$ref": "#/$defs/string"}, "alt": {"$ref": "#/$defs/text"}, "link": {"$ref": "#/$defs/string"}
+    }},
+    "product": {"type": "object", "additionalProperties": false, "required": ["name"], "properties": {
+      "name": {"$ref": "#/$defs/text"}, "category": {"$ref": "#/$defs/text"}, "image": {"$ref": "#/$defs/string"}, "price": {"type": "integer", "minimum": 0}
+    }},
+    "promotion": {"type": "object", "additionalProperties": false, "required": ["title"], "properties": {
+      "title": {"$ref": "#/$defs/text"}, "body": {"$ref": "#/$defs/text"}, "link": {"$ref": "#/$defs/string"}, "date": {"type": "string", "format": "date"}
+    }},
+    "review": {"type": "object", "additionalProperties": false, "required": ["author", "body"], "properties": {
+      "author": {"$ref": "#/$defs/text"}, "body": {"$ref": "#/$defs/text"}, "rating": {"type": "integer", "minimum": 1, "maximum": 5}
+    }},
+    "store": {"type": "object", "additionalProperties": false, "required": ["name", "address"], "properties": {
+      "name": {"$ref": "#/$defs/text"}, "address": {"$ref": "#/$defs/text"}, "phone": {"$ref": "#/$defs/text"}, "hours": {"$ref": "#/$defs/text"}, "image": {"$ref": "#/$defs/string"}
+    }}
+  }
+}

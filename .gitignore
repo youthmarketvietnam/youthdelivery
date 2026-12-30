@@ -1,0 +1,11 @@
+dist/
+.test-output/
+__pycache__/
+*.py[cod]
+.env
+.env.*
+config.php
+*.php
+*.bak
+*.old
+*.backup

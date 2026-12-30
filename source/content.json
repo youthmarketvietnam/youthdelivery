@@ -1,0 +1,15 @@
+{
+  "banners": [],
+  "new_products": [],
+  "promotions": [],
+  "reviews": [],
+  "stores": [
+    {
+      "name": "청년마켓 7군 스카이가든점",
+      "address": "청년마켓 7군 스카이가든점, Sky Garden, Phu My Hung, District 7, Ho Chi Minh City, Vietnam",
+      "phone": "0332210975",
+      "hours": "7:00 - 24:00",
+      "image": "uploads/store-default.png"
+    }
+  ]
+}

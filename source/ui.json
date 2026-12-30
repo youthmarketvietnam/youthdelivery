@@ -1,0 +1,32 @@
+{
+  "ko": {
+    "contact_pending": "문의 양식 준비 중입니다.",
+    "contact_external": "문의는 Google Forms로 접수됩니다.",
+    "app_note": "원본 앱 연결 주소입니다. 스토어 다운로드 링크는 확인 중입니다.",
+    "map_search": "주소로 지도 검색",
+    "map_note": "주소 검색 결과입니다. 정확한 방문 위치는 매장에 확인해주세요.",
+    "no_results": "검색 결과가 없습니다.",
+    "menu": "메뉴",
+    "contact_open": "새 탭에서 문의 양식 열기"
+  },
+  "vi": {
+    "contact_pending": "Biểu mẫu liên hệ đang được chuẩn bị.",
+    "contact_external": "Yêu cầu được gửi qua Google Forms.",
+    "app_note": "Địa chỉ ứng dụng từ trang gốc. Liên kết tải từ cửa hàng ứng dụng đang được xác minh.",
+    "map_search": "Tìm địa chỉ trên bản đồ",
+    "map_note": "Đây là kết quả tìm theo địa chỉ. Vui lòng xác nhận vị trí chính xác với cửa hàng.",
+    "no_results": "Không tìm thấy kết quả.",
+    "menu": "Menu",
+    "contact_open": "Mở biểu mẫu trong thẻ mới"
+  },
+  "en": {
+    "contact_pending": "The inquiry form is being prepared.",
+    "contact_external": "Inquiries are submitted through Google Forms.",
+    "app_note": "App destination from the original site. App store download links are awaiting verification.",
+    "map_search": "Search this address on the map",
+    "map_note": "These are address search results. Please confirm the exact location with the store before visiting.",
+    "no_results": "No matching stores.",
+    "menu": "Menu",
+    "contact_open": "Open the form in a new tab"
+  }
+}

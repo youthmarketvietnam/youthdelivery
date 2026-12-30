@@ -1,0 +1,29 @@
+{
+  "home_page_sha256": "2503e76f425176df70bcf01cb4b0d8fdd7948516f38c5a1966aa809c8b342ddc",
+  "translation_keys_per_language": 54,
+  "images": {
+    "banner/1767151500.jpg": "5ba82101595bf109cacdd5080dcd2b18c251b71f0d220b617cc95df96741682c",
+    "banner/1767151506.jpg": "b66866b4bb5c09495add38338626bed600f7a3c93cec4639024f5958c1f919e6",
+    "banners/1775113195.jpg": "8ded40c038d4542848c1d908c14af29eaef5ad0990b88d2afc96c90533006a50",
+    "main.png": "95ebbd4baf09ecceb0b8bbed114b99b29fd4d973db5c2d0f5d39d33e3b020d9e",
+    "products/prod_1767408167.jpg": "c304598bf9c94a670dd9ad4907f2bf270ccd4b40f1acf254b846a5bb620d955f",
+    "products/prod_1767408825.jpg": "13c3469eefcdfccf471531a9c51ab51b5677083a63e3b24bb17967efe916bebe",
+    "products/prod_1767408832.jpg": "3303fc1504d5d906219b2c6c45d22556d5f178102f51db794e26eae20622f2b8",
+    "products/prod_1767408840.jpg": "012088e1a625d84d30acdbd88cfab8a8c45f0e5d0d8d56d95f1e31e1146266e7",
+    "products/prod_1767408849.jpg": "3303fc1504d5d906219b2c6c45d22556d5f178102f51db794e26eae20622f2b8",
+    "store/store_1767151747.jpg": "3303fc1504d5d906219b2c6c45d22556d5f178102f51db794e26eae20622f2b8",
+    "store/store_1767176725.jpg": "c304598bf9c94a670dd9ad4907f2bf270ccd4b40f1acf254b846a5bb620d955f",
+    "store/store_1767318671.jpg": "5e4d06eb791d823b0e6f851a5dac640a3fa1e4c4601e0d2e5b9a6b4e2bfd4a23",
+    "store/store_1767318794.jpg": "915609c9b3625a4db7807f971d979a3f4ba71a1c54a99c99ecc4ff79590c4159",
+    "store/store_1767318868.jpg": "5e4d06eb791d823b0e6f851a5dac640a3fa1e4c4601e0d2e5b9a6b4e2bfd4a23",
+    "store/store_1767322137.jpg": "5e4d06eb791d823b0e6f851a5dac640a3fa1e4c4601e0d2e5b9a6b4e2bfd4a23",
+    "store/store_1767322174.jpg": "915609c9b3625a4db7807f971d979a3f4ba71a1c54a99c99ecc4ff79590c4159",
+    "store/store_1767322526.jpg": "915609c9b3625a4db7807f971d979a3f4ba71a1c54a99c99ecc4ff79590c4159",
+    "store/store_1767322668.jpg": "0b5dcc62148ff526434fdd7d7839f1fba302178928a5104e1248852377e1671c",
+    "store/store_1767322771.jpg": "e1b80dc7b5be82a91808fbc153bd752b4aaef70c8c29fa61ebb5049f9b8db0d5",
+    "store/store_1775113472.jpg": "984681c34402999369c9cdb821040a7d98d670bfdf943e278bbf9ecf113f58bf",
+    "store/store_1775113517.jpg": "b4e4f63a0f0ab616cffa68993d400aac275db761d3c17596b9a2f3a7fde46a25",
+    "store-default.png": "f0e64c975df8da0955249d4d479a3127345e231847bf3696abd572b3aeeb3ae0"
+  },
+  "notes": "Literal source copy and CSS preserved. Image filenames alone do not establish product/store metadata. No PHP copied."
+}

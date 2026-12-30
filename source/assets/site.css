@@ -1,0 +1,30 @@
+/* Progressive enhancement only; original design tokens and CSS stay intact. */
+[hidden] { display: none !important; }
+:focus-visible { outline: 3px solid var(--brand-dark); outline-offset: 3px; }
+.lang-link { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+.nav-link, .navbar-toggler { min-height: 44px; }
+.store-card { white-space: normal; }
+.banner-gallery { display: flex; overflow-x: auto; scroll-snap-type: x proximity; }
+.banner-gallery > .carousel-item { display: block; float: none; margin: 0; flex: 0 0 100%; scroll-snap-align: start; }
+.products-grid { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(210px, calc((100% - 48px) / 4)); gap: 16px; overflow-x: auto; padding: 10px 8px 24px; }
+.btn:disabled { opacity: .65; cursor: not-allowed; }
+@media (max-width: 991px) {
+    .hero .row { --bs-gutter-x: 1.5rem; }
+    .js-enabled #navbarNav { display: none; }
+    .js-enabled #navbarNav.menu-open { display: block; }
+    #navbarNav { flex-basis: 100%; padding-bottom: 12px; }
+    .products-grid { grid-auto-columns: minmax(210px, 43%); }
+}
+@media (max-width: 575px) {
+    .products-grid { grid-auto-columns: 77%; }
+}
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
+}
+
+.inquiry-frame {
+    display: block;
+    width: 100%;
+    height: 54rem;
+    border: 0;
+}
