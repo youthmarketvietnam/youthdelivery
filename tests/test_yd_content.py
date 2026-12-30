@@ -114,7 +114,7 @@ class YDContentTests(unittest.TestCase):
                     'nameVn': 'Sky Garden' if number == 1 else 'An Phu',
                     'nameEn': 'Sky Garden' if number == 1 else 'An Phu',
                     'address': '94 Le Van Thiem' if number == 1 else '13 Duong so 14',
-                    'phone': '0123456789',
+                    'phone': '84+0123456789',
                     'businessSchedule': [{'day': 'WEEK', 'open': '07:00:00', 'close': '23:40:00'}],
                     'files': [{'storedFileName': f'store-{number}.jpg'}],
                 }
@@ -155,6 +155,7 @@ class YDContentTests(unittest.TestCase):
         self.assertEqual(filtered['stores'][1]['name']['en'], 'An Phu')
         self.assertEqual(filtered['stores'][1]['address'], '13 Duong so 14')
         self.assertEqual(filtered['stores'][1]['hours'], '07:00 - 23:40')
+        self.assertEqual(filtered['stores'][1]['phone'], '0123456789')
         self.assertTrue(filtered['stores'][1]['image'].endswith('/origin/store-3.jpg'))
         build.build(output=OUTPUT, synced_content=filtered)
         english = (OUTPUT / 'en/index.html').read_text(encoding='utf-8')

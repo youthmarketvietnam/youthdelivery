@@ -212,6 +212,7 @@ def request_json(url, api_key=None):
         with build_opener(NoRedirect()).open(request, timeout=20) as response:
             raw = response.read(MAX_RESPONSE_BYTES + 1)
     except HTTPError as error:
+        error.close()
         raise YDContentError(f'YD content request failed (HTTP {error.code}).') from None
     except (URLError, OSError, HTTPException):
         raise YDContentError('Could not connect to the YD content API over HTTPS.') from None
@@ -416,7 +417,8 @@ def fetch_public_stores():
         store = {'name': name, 'address': address}
         phone = first_text(row, ('phone',))
         if phone:
-            store['phone'] = phone
+            local_phone = re.fullmatch(r'84\+(0[0-9]{9})', phone)
+            store['phone'] = local_phone.group(1) if local_phone else phone
         hours = public_store_hours(row)
         if hours:
             store['hours'] = hours
