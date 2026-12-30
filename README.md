@@ -117,7 +117,7 @@ GitHub Pages의 기본 프로젝트 주소로 배포할 때는 아래 순서를 
 
 ## 8. YD 콘텐츠 자동 갱신
 
-기본 배포는 `server.youthmarketvn.com`에서 공개 배너와 공지·프로모션을 조회합니다. 신상품은 기존 홈페이지와 같은 스카이가든점의 공개 신제품 카테고리에서 조회하며, 원본이 빈 목록을 반환하면 홈페이지에도 빈 상태가 표시됩니다.
+기본 배포는 `server.youthmarketvn.com`에서 공개 배너와 공지·프로모션을 조회합니다. 신상품은 스카이가든점 고객용 상품 API에서 공개 상태와 NEW 표시를 확인합니다. 여러 카테고리의 중복 상품을 제거하고, 등록일이 최근인 30개까지 홈페이지에 표시합니다.
 
 별도의 통합 콘텐츠 API를 사용하려면 저장소 **Settings → Secrets and variables → Actions**에서 `YD_CONTENT_API_URL` 변수와 `YD_CONTENT_API_KEY` 시크릿을 함께 설정하세요.
 

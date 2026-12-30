@@ -1,5 +1,6 @@
 """Read the public homepage fields from the authenticated YD content feed."""
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from html.parser import HTMLParser
@@ -18,7 +19,7 @@ IMAGE_ORIGIN = 'https://union-global.s3.ap-east-1.amazonaws.com/origin/'
 SHOP_ORIGIN = 'https://user.youthmarketvn.com'
 MAIN_STORE = 1
 PROMOTION_STORES = {'1', '3'}
-NEW_PRODUCT_CATEGORY = '🔥따끈따끈한 신제품'
+NEW_PRODUCT_LIMIT = 30
 
 
 class YDContentError(ValueError):
@@ -261,18 +262,6 @@ def file_image(file):
     return IMAGE_ORIGIN + quote(name.lstrip('/'), safe='/%-._~')
 
 
-def product_category(row):
-    category = row.get('category')
-    keys_ko = ('categoryKr', 'categoryNameKr', 'productCategoryKr', 'productCategoryNameKr', 'nameKr')
-    keys_vi = ('categoryVn', 'categoryNameVn', 'productCategoryVn', 'productCategoryNameVn')
-    if isinstance(category, dict):
-        return first_text(category, keys_ko), first_text(category, keys_vi + ('nameVn',))
-    return (
-        category.strip() if isinstance(category, str) else first_text(row, keys_ko[:-1]),
-        first_text(row, keys_vi),
-    )
-
-
 def product_price(row):
     def number(keys):
         for key in keys:
@@ -309,33 +298,73 @@ def get_listing(path, **params):
     return rows, total
 
 
-def fetch_public_products():
+def active_product_categories():
+    data = request_json(f'{YD_ORIGIN}/api/store/{MAIN_STORE}/product-categories')
+    if not isinstance(data, list) or any(not isinstance(row, dict) for row in data):
+        raise YDContentError('YD returned an invalid store category list.')
+    categories = {}
+    for row in data:
+        if not is_published(row):
+            continue
+        category_no = row.get('productCategoryNo')
+        if type(category_no) is not int or category_no <= 0:
+            raise YDContentError('YD returned an invalid public product category.')
+        categories[category_no] = row
+    return categories
+
+
+def fetch_category_new_products(category_no):
+    path = f'/api/store/{MAIN_STORE}/{category_no}'
     products = []
     page = 1
-    total = 1
-    while page <= min(total, 20) and len(products) < 30:
-        rows, total = get_listing('/store/product', storeNo=MAIN_STORE, userNo=MAIN_STORE,
-                                  isShow='true', limit=100, page=page)
+    total_pages = 1
+    while page <= total_pages:
+        rows, total_pages = get_listing(path, limit=100, page=page, searchText='')
+        if total_pages > 20:
+            raise YDContentError('YD returned too many pages to verify its new products.')
         for row in rows:
-            category_ko, category_vi = product_category(row)
-            if not is_published(row) or category_ko != NEW_PRODUCT_CATEGORY:
-                continue
-            image = first_text(row, ('imageUrl', 'imgUrl', 'thumbUrl', 'thumbnailUrl')) or file_image(row.get('file'))
-            if not image and isinstance(row.get('files'), list):
-                image = next((image for file in row['files'] if (image := file_image(file))), '')
-            products.append({
-                'name_kr': first_text(row, ('nameKr', 'productName', 'name', 'title')),
-                'name_vn': first_text(row, ('nameVn',)),
-                'name_en': first_text(row, ('nameEn',)),
-                'category_kr': category_ko,
-                'category_vn': category_vi,
-                'price': product_price(row),
-                'image_url': image,
-            })
-            if len(products) == 30:
-                break
+            if row.get('isNew') is True and is_published(row):
+                if type(row.get('productNo')) is not int or row['productNo'] <= 0:
+                    raise YDContentError('YD returned a new product without a product number.')
+                products.append((row, category_no))
         page += 1
     return products
+
+
+def adapt_public_product(row, category):
+    image = first_text(row, ('imageUrl', 'imgUrl', 'thumbUrl', 'thumbnailUrl')) or file_image(row.get('file'))
+    if not image and isinstance(row.get('files'), list):
+        image = next((image for file in row['files'] if (image := file_image(file))), '')
+    return {
+        'name_kr': first_text(row, ('nameKr', 'productName', 'name', 'title')),
+        'name_vn': first_text(row, ('nameVn',)),
+        'name_en': first_text(row, ('nameEn',)),
+        'category_kr': first_text(category, ('categoryKr', 'name')),
+        'category_vn': first_text(category, ('categoryVn',)),
+        'category_en': first_text(category, ('categoryEn',)),
+        'price': product_price(row),
+        'image_url': image,
+    }
+
+
+def fetch_public_products():
+    categories = active_product_categories()
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        matches = [pair for group in pool.map(fetch_category_new_products, categories) for pair in group]
+    matches.sort(
+        key=lambda pair: (first_text(pair[0], ('regDate',)), pair[0]['productNo']),
+        reverse=True,
+    )
+    products = {}
+    for row, category_no in matches:
+        product_no = row['productNo']
+        if product_no in products:
+            continue
+        category = categories.get(row.get('productCategoryNo'), categories[category_no])
+        products[product_no] = adapt_public_product(row, category)
+        if len(products) == NEW_PRODUCT_LIMIT:
+            break
+    return list(products.values())
 
 
 def adapt_notice(row, is_promotion=False):
