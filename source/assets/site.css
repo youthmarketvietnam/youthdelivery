@@ -52,6 +52,10 @@
 .banner-position { min-width: 3.7rem; padding-inline: 8px 0; text-align: center; font-variant-numeric: tabular-nums; }
 .products-grid { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(210px, calc((100% - 48px) / 4)); gap: 16px; overflow-x: auto; padding: 10px 8px 24px; }
 .btn:disabled { opacity: .65; cursor: not-allowed; }
+@media (min-width: 992px) {
+    #storeList { max-height: none; }
+    .store-map-column { position: sticky; top: 110px; align-self: flex-start; }
+}
 @media (max-width: 991px) {
     .hero .row { --bs-gutter-x: 1.5rem; }
     .js-enabled #navbarNav { display: none; }

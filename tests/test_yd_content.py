@@ -114,13 +114,32 @@ class YDContentTests(unittest.TestCase):
                     {'isActive': True, 'isShow': True, 'storeNo': 42, 'contentKr': 'Other store promo'},
                     {'isActive': True, 'isShow': False, 'storeNo': 1, 'contentKr': 'Private draft'},
                 ])
-            if parsed.path in ('/api/store/1', '/api/store/3'):
+            if parsed.path == '/admin/store':
+                self.assertEqual(args['searchText'], ['청년'])
+                if args['page'] == ['1']:
+                    return listing([
+                        {'storeNo': 1, 'nameKr': '청년마켓 스카이가든점', 'isShow': True, 'hasOffline': True},
+                        {'storeNo': 3, 'nameKr': '청년마켓 안푸점', 'isShow': True, 'hasOffline': True},
+                        {'storeNo': 42, 'nameKr': '다른 매장', 'isShow': True, 'hasOffline': True},
+                        {'storeNo': 797, 'nameKr': '청년마켓 테스트점', 'isShow': True, 'hasOffline': True},
+                        {'storeNo': 877, 'nameKr': '청년마켓 기프트샵', 'isShow': True, 'hasOffline': False},
+                        {'storeNo': 4, 'nameKr': '청년마켓 달랏점', 'isShow': False, 'hasOffline': True},
+                    ], pages=2)
+                return listing([
+                    {'storeNo': 869, 'nameKr': '청년마켓 공항점', 'isShow': True, 'hasOffline': True},
+                    {'storeNo': 3, 'nameKr': '청년마켓 안푸점', 'isShow': True, 'hasOffline': True},
+                ], pages=2)
+            if parsed.path in ('/api/store/1', '/api/store/3', '/api/store/869'):
                 number = int(parsed.path.rsplit('/', 1)[1])
-                name = 'Sky Garden' if number == 1 else 'An Phu'
+                name_ko, name, address = {
+                    1: ('청년마켓 스카이가든점', 'Sky Garden', '94 Le Van Thiem'),
+                    3: ('청년마켓 안푸점', 'An Phu', '13 Duong so 14'),
+                    869: ('청년마켓 공항점', 'Airport', '77 Le Trong Tan'),
+                }[number]
                 return {
-                    'storeNo': number, 'isShow': True, 'isActive': True, 'isWork': number == 1,
-                    'nameKr': '스카이가든점' if number == 1 else '안푸점', 'nameVn': name, 'nameEn': name,
-                    'address': '94 Le Van Thiem' if number == 1 else '13 Duong so 14',
+                    'storeNo': number, 'isShow': True, 'isActive': True, 'hasOffline': True, 'isWork': number == 1,
+                    'nameKr': name_ko, 'nameVn': name, 'nameEn': name,
+                    'address': address,
                     'phone': '84+0123456789',
                     'businessSchedule': [{'day': 'WEEK', 'open': '07:00:00', 'close': '23:40:00'}],
                     'files': [{'storedFileName': f'store-{number}.jpg'}],
@@ -160,7 +179,8 @@ class YDContentTests(unittest.TestCase):
         self.assertEqual(products[1]['name']['vi'], 'Mặt hàng mới')
         self.assertEqual(products[1]['category'], 'Snacks')
         self.assertEqual(products[1]['price'], 16900)
-        self.assertEqual([store['name']['ko'] for store in filtered['stores']], ['스카이가든점', '안푸점'])
+        self.assertEqual([store['name']['ko'] for store in filtered['stores']],
+                         ['청년마켓 스카이가든점', '청년마켓 안푸점', '청년마켓 공항점'])
         self.assertEqual(filtered['stores'][0]['name']['en'], 'Sky Garden')
         self.assertEqual(filtered['stores'][0]['address'], '94 Le Van Thiem')
         self.assertEqual(filtered['stores'][0]['hours'], '07:00 - 23:40')
@@ -171,15 +191,17 @@ class YDContentTests(unittest.TestCase):
         korean = (OUTPUT / 'ko/index.html').read_text(encoding='utf-8')
         self.assertIn('data-name="Sky Garden"', english)
         self.assertIn('data-name="An Phu"', english)
+        self.assertIn('data-name="Airport"', english)
         self.assertIn('data-address="94 Le Van Thiem"', english)
         self.assertIn('data-embed="https://www.google.com/maps?q=94+Le+Van+Thiem', english)
         self.assertIn('data-embed="https://www.google.com/maps?q=13+Duong+so+14', english)
         self.assertIn('href="#notice">프로모션</a>', korean)
         self.assertNotIn('공지·프로모션', korean)
-        self.assertEqual(request.call_count, 8)
+        self.assertEqual(request.call_count, 11)
 
+    @patch('yd_content.fetch_public_stores', return_value=[])
     @patch('yd_content.build_opener')
-    def test_fetch_sends_header_only_to_configured_https_url(self, opener_factory):
+    def test_fetch_sends_header_only_to_configured_https_url(self, opener_factory, fetch_stores):
         opener = opener_factory.return_value
         opener.open.return_value.__enter__.return_value.read.return_value = json.dumps(feed()).encode()
         fetch_content(URL, KEY)
@@ -187,6 +209,7 @@ class YDContentTests(unittest.TestCase):
         request = opener.open.call_args.args[0]
         self.assertEqual(request.full_url, URL)
         self.assertEqual(request.get_method(), 'GET')
+        fetch_stores.assert_called_once_with()
         self.assertEqual(dict((k.lower(), v) for k, v in request.header_items())['x-api-key'], KEY)
 
         opener.open.side_effect = HTTPError(URL, 302, 'redirect', {}, None)

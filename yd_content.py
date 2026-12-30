@@ -17,7 +17,6 @@ YD_ORIGIN = 'https://server.youthmarketvn.com'
 IMAGE_ORIGIN = 'https://union-global.s3.ap-east-1.amazonaws.com/origin/'
 SHOP_ORIGIN = 'https://user.youthmarketvn.com'
 MAIN_STORE = 1
-LISTED_BRANCHES = (MAIN_STORE, 3)
 NEW_PRODUCT_LIMIT = 30
 
 
@@ -258,7 +257,9 @@ def fetch_content(api_url=None, api_key=None):
         raise YDContentError('YD_CONTENT_API_URL must be an HTTPS content API URL.')
     if any(ord(char) < 32 or ord(char) > 126 for char in api_key):
         raise YDContentError('YD_CONTENT_API_KEY must be a single-line API key.')
-    return normalize_feed(request_json(api_url, api_key), api_url)
+    content = normalize_feed(request_json(api_url, api_key), api_url)
+    content['stores'] = fetch_public_stores()
+    return content
 
 
 def is_published(row):
@@ -423,13 +424,44 @@ def public_store_hours(row):
     return intervals.pop() if len(intervals) == 1 else ''
 
 
+def is_public_youth_market_branch(row):
+    names = [first_text(row, (key,)) for key in ('nameKr', 'nameVn', 'nameEn')]
+    brand = re.compile(r'^\W*(?:청년\s*마켓|youth\s*market)', re.IGNORECASE)
+    test_name = re.compile(r'테스트|\btest\b|thử nghiệm', re.IGNORECASE)
+    return (
+        row.get('isShow') is True
+        and row.get('hasOffline') is True
+        and is_published(row)
+        and any(brand.match(name) for name in names)
+        and not any(test_name.search(name) for name in names)
+    )
+
+
+def listed_branch_numbers():
+    numbers = set()
+    page = 1
+    last_page = 1
+    while page <= last_page:
+        rows, last_page = get_listing('/admin/store', searchText='청년', limit=50, page=page)
+        if last_page > 20:
+            raise YDContentError('YD returned too many pages to verify its public branch list.')
+        for row in rows:
+            if is_public_youth_market_branch(row):
+                store_no = row.get('storeNo')
+                if type(store_no) is not int or store_no <= 0:
+                    raise YDContentError('YD returned a public Youth Market branch without a store number.')
+                numbers.add(store_no)
+        page += 1
+    return sorted(numbers)
+
+
 def fetch_public_stores():
     stores = []
-    for store_no in LISTED_BRANCHES:
+    for store_no in listed_branch_numbers():
         row = request_json(f'{YD_ORIGIN}/api/store/{store_no}')
         if not isinstance(row, dict) or row.get('storeNo') != store_no:
             raise YDContentError(f'YD returned invalid details for store {store_no}.')
-        if not is_published(row):
+        if not is_public_youth_market_branch(row):
             continue
         name = translated(first_text(row, ('nameKr',)), first_text(row, ('nameVn',)), first_text(row, ('nameEn',)))
         address = first_text(row, ('address', 'addressDetail'))
