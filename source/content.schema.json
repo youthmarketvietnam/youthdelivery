@@ -20,7 +20,7 @@
       }}
     ]},
     "banner": {"type": "object", "additionalProperties": false, "required": ["image", "alt"], "properties": {
-      "image": {"$ref": "#/$defs/string"}, "alt": {"$ref": "#/$defs/text"}, "link": {"$ref": "#/$defs/string"}
+      "image": {"$ref": "#/$defs/text"}, "alt": {"$ref": "#/$defs/text"}, "link": {"$ref": "#/$defs/string"}
     }},
     "product": {"type": "object", "additionalProperties": false, "required": ["name"], "properties": {
       "name": {"$ref": "#/$defs/text"}, "category": {"$ref": "#/$defs/text"}, "image": {"$ref": "#/$defs/string"}, "price": {"type": "integer", "minimum": 0}

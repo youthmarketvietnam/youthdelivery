@@ -3,6 +3,9 @@ name: Deploy static Youth Market site to Pages
 on:
   push:
     branches: [main]
+  schedule:
+    # 00:17, 06:17, 12:17, 18:17 in Ho Chi Minh City (UTC+7)
+    - cron: '17 5,11,17,23 * * *'
   workflow_dispatch:
 
 permissions:
@@ -16,6 +19,7 @@ concurrency:
 
 jobs:
   build:
+    if: github.event_name != 'schedule' || vars.YD_CONTENT_API_URL != ''
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -30,9 +34,15 @@ jobs:
       - name: Build with the full Pages base URL
         env:
           SITE_URL: ${{ steps.pages.outputs.base_url }}
+          YD_CONTENT_API_URL: ${{ vars.YD_CONTENT_API_URL }}
+          YD_CONTENT_API_KEY: ${{ secrets.YD_CONTENT_API_KEY }}
         run: |
           test -n "$SITE_URL"
-          python3 build.py --site-url "$SITE_URL"
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ -z "$YD_CONTENT_API_URL" ] && [ -z "$YD_CONTENT_API_KEY" ]; then
+            python3 build.py --site-url "$SITE_URL"
+          else
+            python3 build.py --site-url "$SITE_URL" --sync-yd
+          fi
       - name: Upload only the generated static site
         uses: actions/upload-pages-artifact@v3
         with:

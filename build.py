@@ -2,6 +2,7 @@
 import argparse
 from html import escape
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -89,7 +90,7 @@ def render_collection(kind, rows, lang, t, prefix, source):
         def text(key, default=''):
             return escape(localized(row.get(key, default), lang), quote=True)
         if kind == 'banners':
-            image = media_url(row['image'], prefix, source)
+            image = media_url(localized(row['image'], lang), prefix, source)
             item = f'<img src="{escape(image, quote=True)}" alt="{text("alt")}" loading="lazy">'
             if row.get('link'):
                 item = f'<a href="{escape(https_url(row["link"]), quote=True)}" target="_blank" rel="noopener noreferrer">{item}</a>'
@@ -170,7 +171,8 @@ def validate_content(content, source):
     for rows in content.values():
         for row in rows:
             if 'image' in row:
-                media_url(row['image'], '', source)
+                for lang in LANGUAGES:
+                    media_url(localized(row['image'], lang), '', source)
             if 'link' in row:
                 https_url(row['link'])
     return content
@@ -226,7 +228,7 @@ def discovery_files(site_url):
     return {'sitemap.xml': xml, 'robots.txt': robots.encode('utf-8')}
 
 
-def build(output=ROOT / 'dist', source=ROOT / 'source', site_url=''):
+def build(output=ROOT / 'dist', source=ROOT / 'source', site_url='', synced_content=None):
     if site_url:
         https_url(site_url)
         if urlsplit(site_url).query or urlsplit(site_url).fragment:
@@ -239,7 +241,10 @@ def build(output=ROOT / 'dist', source=ROOT / 'source', site_url=''):
     if not source.is_relative_to(ROOT):
         raise ValueError('Source must be self-contained within this project')
     template = Template((source / 'template.html').read_text(encoding='utf-8'))
-    content = validate_content(read_json(source / 'content.json'), source)
+    content = read_json(source / 'content.json')
+    if synced_content is not None:
+        content.update(synced_content)
+    validate_content(content, source)
     settings = read_json(source / 'settings.json')
     ui_copy = read_json(source / 'ui.json')
     contact_url = google_form_url(settings['contact_form_url'])
@@ -252,6 +257,9 @@ def build(output=ROOT / 'dist', source=ROOT / 'source', site_url=''):
     pages = {}
     for page, lang, prefix in [('index.html', 'ko', '')] + [(f'{lang}/index.html', lang, '../') for lang in LANGUAGES]:
         t = json.loads((source / 'locales' / f'{lang}.json').read_text(encoding='utf-8'))
+        ui = ui_copy[lang]
+        if synced_content is not None:
+            t.update(ui['yd_notices'])
         values = {key: escape(value, quote=True) for key, value in t.items()}
         values.update(prefix=prefix, seo='', extra_head='', app_link='', language_switch='', banners='', products='', stores='', promotions='', reviews='', inquiry='', footer='', scripts='')
         values['seo'] = seo_tags(site_url, lang, prefix, t, content['stores'])
@@ -261,7 +269,6 @@ def build(output=ROOT / 'dist', source=ROOT / 'source', site_url=''):
         ) + '</div>'
         for slot, kind in (('banners', 'banners'), ('products', 'new_products'), ('promotions', 'promotions'), ('reviews', 'reviews')):
             values[slot] = render_collection(kind, content[kind], lang, t, prefix, source)
-        ui = ui_copy[lang]
         values['menu'] = escape(ui['menu'], quote=True)
         values['extra_head'] = f'<link rel="stylesheet" href="{prefix}assets/site.css">'
         values['scripts'] = f'<script src="{prefix}assets/site.js" defer></script>'
@@ -316,6 +323,20 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, default=ROOT / 'dist')
     parser.add_argument('--site-url', default='', help='Complete HTTPS deployment URL, including the GitHub project path')
+    parser.add_argument('--sync-yd', action='store_true', help='Fetch the public YD content before building')
     args = parser.parse_args()
-    result = build(args.output, site_url=args.site_url)
+    synced_content = None
+    if args.sync_yd:
+        from yd_content import YDContentError, fetch_content
+
+        try:
+            synced_content = fetch_content(os.environ.get('YD_CONTENT_API_URL'), os.environ.get('YD_CONTENT_API_KEY'))
+        except YDContentError as error:
+            parser.exit(1, f'{error}\n')
+        print(
+            f'YD content: {len(synced_content["banners"])} banners, '
+            f'{len(synced_content["new_products"])} new products, '
+            f'{len(synced_content["promotions"])} notices.'
+        )
+    result = build(args.output, site_url=args.site_url, synced_content=synced_content)
     print(f'Built static site: {result}')

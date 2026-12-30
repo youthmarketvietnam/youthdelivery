@@ -19,7 +19,7 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory dist
 - `dist/index.html`은 한국어 본문이 있는 실제 페이지입니다. JS 리다이렉트가 아닙니다.
 - 모든 본문·언어 전환·지점 주소 지도 링크는 JS를 꺼도 제공됩니다.
 - JS를 켜면 모바일 메뉴, 지점명·주소 검색(대소문자/베트남어 발음부호 무시), 선택 지점 지도 갱신이 동작합니다.
-- `build.py`는 네트워크를 사용하지 않으며 프로젝트의 `source/`만 읽습니다. 원본 PHP 폴더와 importer는 빌드에 필요 없습니다.
+- `build.py`의 기본 미리보기는 프로젝트의 `source/`를 읽습니다. YD 콘텐츠를 가져오는 옵션은 `--sync-yd`입니다. 원본 PHP 폴더와 importer는 빌드에 필요 없습니다.
 - `dist/`는 매 빌드마다 새로 생성합니다. 직접 고치지 말고 `source/`를 수정하세요. 기본 출력 경로는 `dist`, 테스트용 출력은 `.test-output/` 하위만 허용합니다. 소스/프로젝트 루트 덮어쓰기는 거부합니다.
 - 디자인 유지를 위해 원본과 동일한 Bootstrap **5.3.0**, Bootstrap Icons **1.10.5**, Noto Sans KR 외부 스타일을 사용합니다. 이 CDN/폰트는 브라우저 런타임 의존성이며 빌드 네트워크 의존성이 아닙니다. Swiper/Bootstrap JS는 사용하지 않습니다. 상품·배너를 게시하면 가로 스크롤로 모두 볼 수 있습니다.
 - QR은 원본 외부 QR의 검증된 PNG를 로컬에 보관하므로 별도 QR 서비스 요청이 없습니다. 지도는 외부 Google Maps 주소 검색입니다.
@@ -48,11 +48,11 @@ source/uploads/               # 원본 22개 이미지, 경로/바이트 보존
 
 ## 3. 콘텐츠 JSON 수정
 
-현재 원본 API의 실데이터를 받지 못해 `banners`, `new_products`, `promotions`, `reviews`는 모두 빈 배열입니다. 페이지에는 각 언어로 명확한 빈 상태를 표시합니다. 임의 상품명·가격·리뷰·평점·지점 수를 넣지 않았습니다. 이미지 파일만으로 상품/지점 메타데이터를 추정하지 않았습니다.
+로컬 미리보기에는 `source/content.json`을 사용합니다. GitHub Actions에서 YD 연동을 설정하면 배너·신상품·공지의 공개 정보가 배포 시 반영됩니다.
 
 `stores`의 한 지점은 원본 PHP가 제공한 fallback **청년마켓 7군 스카이가든점**, 주소, `0332210975`, `7:00 - 24:00`만 재사용했습니다. 이 정보의 최신성은 운영자가 확인해야 합니다. 지도에 원본 기본 위경도를 넣지 않고 주소 검색을 사용하며, 검색 결과가 정확한 방문 위치라는 보장은 하지 않습니다.
 
-`source/content.json`의 구조를 유지하고 승인된 공개 데이터만 추가하세요. 저장 후 테스트·빌드를 다시 실행하면 HTML에 직접 반영됩니다. 관리자 API 연결이나 새로고침 시 동기화는 없습니다.
+`source/content.json`의 구조를 유지하고 승인된 공개 데이터만 추가하세요. 저장 후 테스트·빌드를 다시 실행하면 HTML에 직접 반영됩니다. 리뷰와 매장 정보는 계속 이 파일로 관리합니다.
 
 | 배열 | 필수 필드 | 선택 필드 |
 |---|---|---|
@@ -113,9 +113,20 @@ GitHub Pages의 기본 프로젝트 주소로 배포할 때는 아래 순서를 
 4. Actions 탭의 **Deploy static Youth Market site to Pages**를 열고 `Run workflow`를 실행합니다. 또는 승인된 main 업데이트로 실행합니다.
 5. 워크플로는 checkout → Python 준비 → configure-pages → unittest → 정적 build → **dist만** upload-pages-artifact → deploy-pages 순서입니다. `configure-pages@v5`의 `outputs.base_url`을 `--site-url`로 전달하므로 `/REPOSITORY` 접두 경로를 잃지 않습니다. environment는 `github-pages`입니다.
 6. 실행된 workflow의 테스트·빌드·배포 성공을 확인하고 환경의 `page_url`로 접속합니다. `/<프로젝트>/`, `/ko/`, `/vi/`, `/en/`, 이미지, 삽입된 문의 양식, 지도 링크와 모바일 메뉴를 확인합니다. `/robots.txt`, `/sitemap.xml`이 실제 Pages base URL을 가리키는지도 확인합니다.
-7. 문의 폼, 앱 링크 또는 공개 콘텐츠를 수정할 때는 설정 JSON을 수정한 뒤 테스트하고 `main`에 반영합니다.
+7. 문의 폼이나 앱 링크를 수정할 때는 설정 JSON을 편집하고 `main`에 반영합니다. YD 콘텐츠는 8절의 워크플로로 갱신합니다.
 
-## 8. 검증 범위·증거·남은 입력
+## 8. YD 콘텐츠 자동 갱신
+
+저장소 **Settings → Secrets and variables → Actions**에서 다음 값을 입력합니다.
+
+- **Variables**의 `YD_CONTENT_API_URL`은 운영 중인 HTTPS 콘텐츠 API 주소입니다.
+- **Secrets**의 `YD_CONTENT_API_KEY`는 해당 API의 조회용 키입니다. 워크플로가 이 키를 `X-API-Key` 헤더로 사용합니다.
+
+배포 워크플로는 베트남 시간 00:17, 06:17, 12:17, 18:17에 실행됩니다. 바로 갱신하려면 **Actions → Deploy static Youth Market site to Pages → Run workflow**에서 `main`을 선택하세요.
+
+배너·신상품·공지 목록을 검증한 뒤 HTML을 빌드합니다. 인증 실패, 응답 오류 또는 데이터 원본 오류가 발생하면 그 실행의 배포를 중단합니다.
+
+## 9. 검증 범위·증거·남은 입력
 
 `evidence/source-assets.json`에서 원본 이미지 22개의 SHA-256과 이관 근거를 확인할 수 있습니다.
 
@@ -129,4 +140,4 @@ unittest는 root/project 경로 상대 링크·3언어·원문·이미지 해시
 - 최종 GitHub 소유자/저장소·공개 범위·Pages URL·배포 권한·인증
 - 실제 배포 후 브라우저·외부 CDN/지도·검색 색인 검증
 
-기존 관리자 서버 연동/실시간 동기화/문의 DB저장/텔레그램 알림은 연결하지 않았습니다. 정적 사이트는 서버 측 비밀키를 안전하게 실행할 수 없으므로 이를 브라우저 코드로 옮기지 않습니다.
+브라우저에는 정적 홈페이지와 공개 이미지가 전달됩니다. YD API 키는 배포 워크플로에서만 사용합니다.
