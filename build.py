@@ -287,6 +287,12 @@ def build(output=ROOT / 'dist', source=ROOT / 'source', site_url='', synced_cont
         ui = ui_copy[lang]
         if synced_content is not None:
             t.update(ui['yd_notices'])
+            if 'stores' in synced_content:
+                branch_hours = {localized(store.get('hours', ''), lang) for store in content['stores']}
+                t['about_stat_2_value'] = (
+                    next(iter(branch_hours)) if len(branch_hours) == 1 and '' not in branch_hours
+                    else ui['branch_hours']
+                )
         values = {key: escape(value, quote=True) for key, value in t.items()}
         values.update(prefix=prefix, seo='', extra_head='', app_link='', language_switch='', banners='', products='', stores='', promotions='', reviews='', inquiry='', footer='', scripts='')
         values['seo'] = seo_tags(site_url, lang, prefix, t, content['stores'])
@@ -365,7 +371,8 @@ if __name__ == '__main__':
         print(
             f'YD content: {len(synced_content["banners"])} banners, '
             f'{len(synced_content["new_products"])} new products, '
-            f'{len(synced_content["promotions"])} notices.'
+            f'{len(synced_content["promotions"])} notices, '
+            f'{len(synced_content.get("stores", []))} stores from YD.'
         )
     result = build(args.output, site_url=args.site_url, synced_content=synced_content)
     print(f'Built static site: {result}')

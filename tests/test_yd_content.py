@@ -106,6 +106,18 @@ class YDContentTests(unittest.TestCase):
                     {'isActive': True, 'isShow': True, 'storeNo': 42, 'contentKr': 'Other store promo'},
                     {'isActive': True, 'isShow': False, 'storeNo': 1, 'contentKr': 'Private draft'},
                 ])
+            if parsed.path in ('/api/store/1', '/api/store/3'):
+                number = int(parsed.path.rsplit('/', 1)[1])
+                return {
+                    'storeNo': number, 'isShow': True, 'isActive': True, 'isWork': number == 1,
+                    'nameKr': '스카이가든점' if number == 1 else '안푸점',
+                    'nameVn': 'Sky Garden' if number == 1 else 'An Phu',
+                    'nameEn': 'Sky Garden' if number == 1 else 'An Phu',
+                    'address': '94 Le Van Thiem' if number == 1 else '13 Duong so 14',
+                    'phone': '0123456789',
+                    'businessSchedule': [{'day': 'WEEK', 'open': '07:00:00', 'close': '23:40:00'}],
+                    'files': [{'storedFileName': f'store-{number}.jpg'}],
+                }
             if parsed.path == '/api/store/1/product-categories':
                 return [
                     {'productCategoryNo': 111, 'categoryKr': 'Groceries', 'isActive': True},
@@ -139,7 +151,17 @@ class YDContentTests(unittest.TestCase):
         self.assertEqual(products[1]['name']['vi'], 'Mặt hàng mới')
         self.assertEqual(products[1]['category'], 'Snacks')
         self.assertEqual(products[1]['price'], 16900)
-        self.assertEqual(request.call_count, 7)
+        self.assertEqual([store['name']['ko'] for store in filtered['stores']], ['스카이가든점', '안푸점'])
+        self.assertEqual(filtered['stores'][1]['name']['en'], 'An Phu')
+        self.assertEqual(filtered['stores'][1]['address'], '13 Duong so 14')
+        self.assertEqual(filtered['stores'][1]['hours'], '07:00 - 23:40')
+        self.assertTrue(filtered['stores'][1]['image'].endswith('/origin/store-3.jpg'))
+        build.build(output=OUTPUT, synced_content=filtered)
+        english = (OUTPUT / 'en/index.html').read_text(encoding='utf-8')
+        self.assertIn('data-name="An Phu"', english)
+        self.assertIn('data-address="13 Duong so 14"', english)
+        self.assertIn('data-embed="https://www.google.com/maps?q=13+Duong+so+14', english)
+        self.assertEqual(request.call_count, 9)
 
     @patch('yd_content.build_opener')
     def test_fetch_sends_header_only_to_configured_https_url(self, opener_factory):

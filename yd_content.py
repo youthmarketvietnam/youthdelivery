@@ -18,6 +18,7 @@ YD_ORIGIN = 'https://server.youthmarketvn.com'
 IMAGE_ORIGIN = 'https://union-global.s3.ap-east-1.amazonaws.com/origin/'
 SHOP_ORIGIN = 'https://user.youthmarketvn.com'
 MAIN_STORE = 1
+BRANCH_STORES = (MAIN_STORE, 3)
 PROMOTION_STORES = {'1', '3'}
 NEW_PRODUCT_LIMIT = 30
 
@@ -381,6 +382,53 @@ def adapt_notice(row, is_promotion=False):
     }
 
 
+
+def public_store_hours(row):
+    schedule = row.get('businessSchedule') or row.get('businessDays')
+    if not isinstance(schedule, list) or not schedule:
+        return ''
+    intervals = set()
+    for day in schedule:
+        if not isinstance(day, dict) or day.get('isClosed') is True:
+            return ''
+        opening = first_text(day, ('open',))[:5]
+        closing = first_text(day, ('close',))[:5]
+        if not re.fullmatch(r'(?:[01]\d|2[0-3]):[0-5]\d', opening):
+            return ''
+        if not re.fullmatch(r'(?:(?:[01]\d|2[0-3]):[0-5]\d|24:00)', closing):
+            return ''
+        intervals.add(f'{opening} - {closing}')
+    return intervals.pop() if len(intervals) == 1 else ''
+
+
+def fetch_public_stores():
+    stores = []
+    for store_no in BRANCH_STORES:
+        row = request_json(f'{YD_ORIGIN}/api/store/{store_no}')
+        if not isinstance(row, dict) or row.get('storeNo') != store_no:
+            raise YDContentError(f'YD returned invalid details for store {store_no}.')
+        if not is_published(row):
+            continue
+        name = translated(first_text(row, ('nameKr',)), first_text(row, ('nameVn',)), first_text(row, ('nameEn',)))
+        address = first_text(row, ('address', 'addressDetail'))
+        if not (name and address):
+            raise YDContentError(f'YD did not provide a public name and address for store {store_no}.')
+        store = {'name': name, 'address': address}
+        phone = first_text(row, ('phone',))
+        if phone:
+            store['phone'] = phone
+        hours = public_store_hours(row)
+        if hours:
+            store['hours'] = hours
+        files = row.get('files')
+        if isinstance(files, list):
+            image = next((url for file in files if (url := public_url(file_image(file), YD_ORIGIN))), '')
+            if image:
+                store['image'] = image
+        stores.append(store)
+    return stores
+
+
 def fetch_public_content():
     raw_banners, _ = get_listing('/admin/banner', limit=10, page=1)
     raw_notices, _ = get_listing('/admin/notice', limit=10, page=1)
@@ -397,7 +445,9 @@ def fetch_public_content():
     notices = [adapt_notice(row) for row in raw_notices if is_published(row)]
     notices.extend(adapt_notice(row, is_promotion=True) for row in raw_promotions
                    if is_published(row) and str(row.get('storeNo')) in PROMOTION_STORES)
-    return normalize_feed(
+    content = normalize_feed(
         {'ok': True, 'banners': banners, 'new_products': fetch_public_products(), 'notices': notices},
         YD_ORIGIN,
     )
+    content['stores'] = fetch_public_stores()
+    return content

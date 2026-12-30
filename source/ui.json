@@ -19,7 +19,8 @@
       "next": "다음 배너",
       "play": "배너 자동 재생",
       "pause": "배너 자동 재생 일시정지"
-    }
+    },
+    "branch_hours": "지점별 안내"
   },
   "vi": {
     "contact_pending": "Biểu mẫu liên hệ đang được chuẩn bị.",
@@ -41,7 +42,8 @@
       "next": "Banner tiếp theo",
       "play": "Tự động chuyển banner",
       "pause": "Tạm dừng chuyển banner"
-    }
+    },
+    "branch_hours": "Theo chi nhánh"
   },
   "en": {
     "contact_pending": "The inquiry form is being prepared.",
@@ -63,6 +65,7 @@
       "next": "Next banner",
       "play": "Play banner slideshow",
       "pause": "Pause banner slideshow"
-    }
+    },
+    "branch_hours": "See branches"
   }
 }
