@@ -4,8 +4,52 @@
 .lang-link { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
 .nav-link, .navbar-toggler { min-height: 44px; }
 .store-card { white-space: normal; }
-.banner-gallery { display: flex; overflow-x: auto; scroll-snap-type: x proximity; }
+.banner-wrapper { position: relative; }
+.banner-gallery { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; }
 .banner-gallery > .carousel-item { display: block; float: none; margin: 0; flex: 0 0 100%; scroll-snap-align: start; }
+.banner-gallery.banner-enhanced { scrollbar-width: none; }
+.banner-gallery.banner-enhanced::-webkit-scrollbar { display: none; }
+.banner-controls {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-inline: clamp(8px, 2vw, 24px);
+    pointer-events: none;
+}
+.banner-control {
+    display: inline-grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, .75);
+    border-radius: 50%;
+    background: rgba(14, 29, 38, .78);
+    color: white;
+    font: inherit;
+    font-size: 1.65rem;
+    line-height: 1;
+    pointer-events: auto;
+}
+.banner-control:hover { background: #0e1d26; }
+.banner-control:focus-visible { outline: 3px solid white; outline-offset: 2px; box-shadow: 0 0 0 5px #0e1d26; }
+.banner-toolbar {
+    position: absolute;
+    inset-inline-end: clamp(8px, 2vw, 24px);
+    inset-block-end: clamp(8px, 1.5vw, 18px);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px;
+    border-radius: 999px;
+    background: rgba(14, 29, 38, .78);
+    color: white;
+}
+.banner-toolbar .banner-control { background: transparent; border-color: transparent; font-size: 1rem; }
+.banner-toolbar .banner-control:hover { background: rgba(255, 255, 255, .22); }
+.banner-position { min-width: 3.7rem; padding-inline: 8px 0; text-align: center; font-variant-numeric: tabular-nums; }
 .products-grid { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(210px, calc((100% - 48px) / 4)); gap: 16px; overflow-x: auto; padding: 10px 8px 24px; }
 .btn:disabled { opacity: .65; cursor: not-allowed; }
 @media (max-width: 991px) {

@@ -69,6 +69,23 @@ class StaticSiteTests(unittest.TestCase):
         for name, checksum in manifest['images'].items():
             self.assertEqual(hashlib.sha256((self.out / 'uploads' / name).read_bytes()).hexdigest(), checksum)
 
+    def test_banner_slideshow_controls_only_appear_for_multiple_images(self):
+        image = 'uploads/banners/1775113195.jpg'
+        banner = {'image': image, 'alt': 'Banner image'}
+        for count in (0, 1, 2):
+            with self.subTest(count=count):
+                page = self.build(synced_content={'banners': [banner] * count})
+                elements = Document(page).elements
+                controls = {attrs['id']: attrs for _, attrs in elements if attrs.get('id', '').startswith('banner')}
+                self.assertEqual('bannerControls' in controls, count > 1)
+                self.assertEqual('bannerSlides' in controls, count > 0)
+                if count > 1:
+                    self.assertIn('hidden', controls['bannerControls'])
+                    self.assertEqual(controls['bannerNext']['aria-controls'], 'bannerSlides')
+                    images = [attrs for tag, attrs in elements if tag == 'img' and attrs.get('src') == image]
+                    self.assertNotIn('loading', images[0])
+                    self.assertEqual(images[1]['loading'], 'lazy')
+
     def test_relative_links_work_at_root_and_project_path_without_javascript(self):
         self.build()
         for mount in ('/', '/youthmarket-promo-pages/'):
@@ -341,7 +358,7 @@ class StaticSiteTests(unittest.TestCase):
     def test_progressive_enhancement_events_run_without_javascript_errors(self):
         html = self.build()
         scripts = [a for tag, a in Document(html).elements if tag == 'script' and a.get('src')]
-        self.assertTrue(any(a.get('src') == 'assets/site.js' and 'defer' in a for a in scripts), 'Interactive enhancement needs a local deferred script')
+        self.assertTrue(any(urlsplit(a.get('src', '')).path == 'assets/site.js' and 'defer' in a for a in scripts), 'Interactive enhancement needs a local deferred script')
         self.assertTrue((self.out / 'assets/site.css').is_file())
         self.assertIn('[hidden]', (self.out / 'assets/site.css').read_text(encoding='utf-8'))
         import subprocess

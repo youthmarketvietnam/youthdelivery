@@ -1,5 +1,6 @@
 """Build the Youth Market promotional site using Python's standard library."""
 import argparse
+from hashlib import sha256
 from html import escape
 import json
 import os
@@ -86,15 +87,17 @@ def render_collection(kind, rows, lang, t, prefix, source):
     if not rows:
         return '<div class="empty-panel rounded-3">' + escape(t[empty_keys[kind]]) + '</div>'
     result = []
-    for row in rows[:5] if kind in ('promotions', 'reviews') else rows:
+    items = rows[:5] if kind in ('promotions', 'reviews') else rows
+    for index, row in enumerate(items):
         def text(key, default=''):
             return escape(localized(row.get(key, default), lang), quote=True)
         if kind == 'banners':
             image = media_url(localized(row['image'], lang), prefix, source)
-            item = f'<img src="{escape(image, quote=True)}" alt="{text("alt")}" loading="lazy">'
+            loading = ' loading="lazy"' if index else ''
+            item = f'<img src="{escape(image, quote=True)}" alt="{text("alt")}"{loading}>'
             if row.get('link'):
                 item = f'<a href="{escape(https_url(row["link"]), quote=True)}" target="_blank" rel="noopener noreferrer">{item}</a>'
-            result.append(f'<div class="carousel-item active">{item}</div>')
+            result.append(f'<div class="carousel-item">{item}</div>')
         elif kind == 'new_products':
             image = media_url(row.get('image', ''), prefix, source)
             item = f'<img src="{escape(image, quote=True)}" class="product-img" alt="{text("name")}" loading="lazy">' if image else ''
@@ -109,8 +112,29 @@ def render_collection(kind, rows, lang, t, prefix, source):
         else:
             stars = f'<div class="review-stars mb-1">{"★" * row["rating"]}</div>' if 'rating' in row else ''
             result.append(f'<article class="notice-item">{stars}<p class="text-muted small mb-2">{text("body")}</p><h3 class="h6 fw-bold mb-0">{text("author")}</h3></article>')
-    css = 'products-grid' if kind == 'new_products' else 'banner-gallery' if kind == 'banners' else ''
+    if kind == 'banners':
+        return '<div class="banner-gallery" id="bannerSlides">' + ''.join(result) + '</div>'
+    css = 'products-grid' if kind == 'new_products' else ''
     return f'<div class="{css}">' + ''.join(result) + '</div>'
+
+
+def render_banner_controls(count, labels):
+    previous = escape(labels['previous'], quote=True)
+    following = escape(labels['next'], quote=True)
+    play = escape(labels['play'], quote=True)
+    pause = escape(labels['pause'], quote=True)
+    return (
+        '<div class="banner-controls" id="bannerControls" hidden>'
+        f'<button class="banner-control" id="bannerPrevious" type="button" aria-controls="bannerSlides" '
+        f'aria-label="{previous}"><span aria-hidden="true">‹</span></button>'
+        '<div class="banner-toolbar">'
+        f'<span class="banner-position" id="bannerPosition" aria-atomic="true">1 / {count}</span>'
+        f'<button class="banner-control" id="bannerPlayback" type="button" aria-controls="bannerSlides" '
+        f'aria-label="{play}" data-play-label="{play}" data-pause-label="{pause}">'
+        '<span aria-hidden="true">▶</span></button></div>'
+        f'<button class="banner-control" id="bannerNext" type="button" aria-controls="bannerSlides" '
+        f'aria-label="{following}"><span aria-hidden="true">›</span></button></div>'
+    )
 
 
 def read_json(path):
@@ -254,6 +278,9 @@ def build(output=ROOT / 'dist', source=ROOT / 'source', site_url='', synced_cont
     for key in ('app_store_url', 'play_store_url'):
         if settings[key]:
             https_url(settings[key])
+    asset_names = ('original.css', 'app-qr.png', 'site.css', 'site.js')
+    files = {f'assets/{name}': (source / 'assets' / name).read_bytes() for name in asset_names if (source / 'assets' / name).is_file() and not (source / 'assets' / name).is_symlink()}
+    ui_revision = sha256(files.get('assets/site.css', b'') + files.get('assets/site.js', b'')).hexdigest()[:12]
     pages = {}
     for page, lang, prefix in [('index.html', 'ko', '')] + [(f'{lang}/index.html', lang, '../') for lang in LANGUAGES]:
         t = json.loads((source / 'locales' / f'{lang}.json').read_text(encoding='utf-8'))
@@ -269,9 +296,13 @@ def build(output=ROOT / 'dist', source=ROOT / 'source', site_url='', synced_cont
         ) + '</div>'
         for slot, kind in (('banners', 'banners'), ('products', 'new_products'), ('promotions', 'promotions'), ('reviews', 'reviews')):
             values[slot] = render_collection(kind, content[kind], lang, t, prefix, source)
+        banner_labels = ui['banner_controls']
+        values['banner_label'] = escape(banner_labels['region'], quote=True)
+        if len(content['banners']) > 1:
+            values['banners'] += render_banner_controls(len(content['banners']), banner_labels)
         values['menu'] = escape(ui['menu'], quote=True)
-        values['extra_head'] = f'<link rel="stylesheet" href="{prefix}assets/site.css">'
-        values['scripts'] = f'<script src="{prefix}assets/site.js" defer></script>'
+        values['extra_head'] = f'<link rel="stylesheet" href="{prefix}assets/site.css?v={ui_revision}">'
+        values['scripts'] = f'<script src="{prefix}assets/site.js?v={ui_revision}" defer></script>'
         values['stores'], values['footer'] = render_stores(content['stores'], lang, t, ui, prefix, source)
         if app_url:
             qr_image = f'<img id="appQr" src="{prefix}assets/app-qr.png" width="96" height="96" alt="Youth Delivery QR">' if qr_target == app_url else ''
@@ -295,8 +326,6 @@ def build(output=ROOT / 'dist', source=ROOT / 'source', site_url='', synced_cont
         else:
             values['inquiry'] = f'<p id="inquiryStatus" role="status">{escape(ui["contact_pending"])}</p><button id="inquiryButton" type="button" class="btn btn-youth w-100 py-3 fs-5" disabled aria-describedby="inquiryStatus">{escape(t["submit"])}</button>'
         pages[page] = template.substitute(values)
-    asset_names = ('original.css', 'app-qr.png', 'site.css', 'site.js')
-    files = {f'assets/{name}': (source / 'assets' / name).read_bytes() for name in asset_names if (source / 'assets' / name).is_file() and not (source / 'assets' / name).is_symlink()}
     files.update(discovery_files(site_url))
     for image in (source / 'uploads').rglob('*'):
         if image.is_file() and not image.is_symlink() and image.suffix.lower() in ('.png', '.jpg', '.jpeg', '.webp', '.gif'):

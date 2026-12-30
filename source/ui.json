@@ -12,6 +12,13 @@
       "nav_notice": "공지·프로모션",
       "notice_title": "공지·프로모션",
       "notice_empty": "표시할 공지가 없습니다."
+    },
+    "banner_controls": {
+      "region": "청년마켓 배너",
+      "previous": "이전 배너",
+      "next": "다음 배너",
+      "play": "배너 자동 재생",
+      "pause": "배너 자동 재생 일시정지"
     }
   },
   "vi": {
@@ -27,6 +34,13 @@
       "nav_notice": "Thông báo và khuyến mãi",
       "notice_title": "Thông báo và khuyến mãi",
       "notice_empty": "Chưa có thông báo."
+    },
+    "banner_controls": {
+      "region": "Banner Youth Market",
+      "previous": "Banner trước",
+      "next": "Banner tiếp theo",
+      "play": "Tự động chuyển banner",
+      "pause": "Tạm dừng chuyển banner"
     }
   },
   "en": {
@@ -42,6 +56,13 @@
       "nav_notice": "Notices and promotions",
       "notice_title": "Notices and promotions",
       "notice_empty": "No notices are available."
+    },
+    "banner_controls": {
+      "region": "Youth Market banners",
+      "previous": "Previous banner",
+      "next": "Next banner",
+      "play": "Play banner slideshow",
+      "pause": "Pause banner slideshow"
     }
   }
 }
