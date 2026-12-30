@@ -3,6 +3,12 @@
 :focus-visible { outline: 3px solid var(--brand-dark); outline-offset: 3px; }
 .lang-link { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
 .nav-link, .navbar-toggler { min-height: 44px; }
+#storeList {
+    max-height: 440px;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+    scrollbar-color: var(--brand-dark) var(--soft);
+}
 .store-card { white-space: normal; }
 .banner-wrapper { position: relative; }
 .banner-gallery { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; }
@@ -53,10 +59,10 @@
 .products-grid { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(210px, calc((100% - 48px) / 4)); gap: 16px; overflow-x: auto; padding: 10px 8px 24px; }
 .btn:disabled { opacity: .65; cursor: not-allowed; }
 @media (min-width: 992px) {
-    #storeList { max-height: none; }
     .store-map-column { position: sticky; top: 110px; align-self: flex-start; }
 }
 @media (max-width: 991px) {
+    #storeList { max-height: min(340px, 50svh); }
     .hero .row { --bs-gutter-x: 1.5rem; }
     .js-enabled #navbarNav { display: none; }
     .js-enabled #navbarNav.menu-open { display: block; }
