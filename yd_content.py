@@ -13,13 +13,10 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
 MAX_RESPONSE_BYTES = 2 * 1024 * 1024
-FEED_FIELDS = ('banners', 'new_products', 'notices')
 YD_ORIGIN = 'https://server.youthmarketvn.com'
 IMAGE_ORIGIN = 'https://union-global.s3.ap-east-1.amazonaws.com/origin/'
 SHOP_ORIGIN = 'https://user.youthmarketvn.com'
 MAIN_STORE = 1
-BRANCH_STORES = (MAIN_STORE, 3)
-PROMOTION_STORES = {'1', '3'}
 NEW_PRODUCT_LIMIT = 30
 
 
@@ -153,7 +150,7 @@ def normalize_product(row, base_url):
     return result
 
 
-def normalize_notice(row, base_url):
+def normalize_promotion(row, base_url):
     title = notice_text(first_text(row, ('title', 'subject', 'name')))
     title_vi = notice_text(first_text(row, ('title_vn',)))
     title_en = notice_text(first_text(row, ('title_en',)))
@@ -162,7 +159,7 @@ def normalize_notice(row, base_url):
     body_en = notice_text(first_text(row, ('body_en', 'content_en', 'message_en')))
     name = translated(title or (body or body_vi or body_en)[:72], title_vi, title_en)
     if not name:
-        raise YDContentError('YD returned a notice without a title or body.')
+        raise YDContentError('YD returned a promotion without a title or body.')
     result = {'title': name}
     if body or body_vi or body_en:
         result['body'] = translated(body, body_vi, body_en)
@@ -178,28 +175,51 @@ def normalize_notice(row, base_url):
     return result
 
 
+def banner_for_main_store(row):
+    store_no = row.get('store_no', row.get('storeNo'))
+    if store_no not in (None, '') and str(store_no) != str(MAIN_STORE):
+        return False
+    link = first_text(row, ('link_url', 'linkUrl', 'url', 'target_url'))
+    parsed = urlsplit(public_url(link, SHOP_ORIGIN))
+    if parsed.hostname == urlsplit(SHOP_ORIGIN).hostname:
+        shop = re.match(r'^/shop/(\d+)(?:/|$)', unquote(parsed.path))
+        if shop:
+            return shop.group(1) == str(MAIN_STORE)
+    return str(store_no) == str(MAIN_STORE)
+
+
+def promotion_for_main_store(row):
+    return str(row.get('store_no', row.get('storeNo'))) == str(MAIN_STORE)
+
+
 def normalize_feed(payload, base_url):
     if not isinstance(payload, dict) or payload.get('ok') is not True:
         raise YDContentError('YD did not return a successful content response.')
     source_errors = payload.get('source_errors', {})
     if not isinstance(source_errors, dict):
         raise YDContentError('YD returned an invalid source status.')
-    failed = (set(FEED_FIELDS) | {'promotions'}) & source_errors.keys()
+
+    normalizers = {
+        'banners': normalize_banner,
+        'new_products': normalize_product,
+        'promotions': normalize_promotion,
+    }
+    failed = normalizers.keys() & source_errors.keys()
     if failed:
         raise YDContentError('YD could not refresh: ' + ', '.join(sorted(failed)))
 
     image_and_link_base = urljoin(base_url, '/')
-    normalizers = {
-        'banners': normalize_banner,
-        'new_products': normalize_product,
-        'notices': normalize_notice,
-    }
     result = {}
     for field, normalize in normalizers.items():
-        rows = payload.get(field, payload.get('promotions') if field == 'notices' else None)
+        rows = payload.get(field)
         if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
             raise YDContentError(f'YD returned an invalid {field} list.')
-        result['promotions' if field == 'notices' else field] = [normalize(row, image_and_link_base) for row in rows]
+        rows = [row for row in rows if is_published(row)]
+        if field == 'banners':
+            rows = [row for row in rows if banner_for_main_store(row)][:10]
+        if field == 'promotions':
+            rows = [row for row in rows if promotion_for_main_store(row)]
+        result[field] = [normalize(row, image_and_link_base) for row in rows]
     return result
 
 
@@ -369,9 +389,9 @@ def fetch_public_products():
     return list(products.values())
 
 
-def adapt_notice(row, is_promotion=False):
-    store = str(row.get('storeNo'))
+def adapt_promotion(row):
     return {
+        'store_no': row.get('storeNo'),
         'title': first_text(row, ('titleKr', 'title', 'subject', 'name')),
         'title_vn': first_text(row, ('titleVn',)),
         'title_en': first_text(row, ('titleEn',)),
@@ -379,7 +399,7 @@ def adapt_notice(row, is_promotion=False):
         'body_vn': first_text(row, ('contentVn',)),
         'body_en': first_text(row, ('contentEn',)),
         'published_at': first_text(row, ('regDate', 'createdAt', 'publishedAt', 'startDate')),
-        'link_url': f'{SHOP_ORIGIN}/shop/{store}/product' if is_promotion else first_text(row, ('linkUrl', 'url')),
+        'link_url': f'{SHOP_ORIGIN}/shop/{MAIN_STORE}/product',
     }
 
 
@@ -403,52 +423,63 @@ def public_store_hours(row):
 
 
 def fetch_public_stores():
-    stores = []
-    for store_no in BRANCH_STORES:
-        row = request_json(f'{YD_ORIGIN}/api/store/{store_no}')
-        if not isinstance(row, dict) or row.get('storeNo') != store_no:
-            raise YDContentError(f'YD returned invalid details for store {store_no}.')
-        if not is_published(row):
-            continue
-        name = translated(first_text(row, ('nameKr',)), first_text(row, ('nameVn',)), first_text(row, ('nameEn',)))
-        address = first_text(row, ('address', 'addressDetail'))
-        if not (name and address):
-            raise YDContentError(f'YD did not provide a public name and address for store {store_no}.')
-        store = {'name': name, 'address': address}
-        phone = first_text(row, ('phone',))
-        if phone:
-            local_phone = re.fullmatch(r'84\+(0[0-9]{9})', phone)
-            store['phone'] = local_phone.group(1) if local_phone else phone
-        hours = public_store_hours(row)
-        if hours:
-            store['hours'] = hours
-        files = row.get('files')
-        if isinstance(files, list):
-            image = next((url for file in files if (url := public_url(file_image(file), YD_ORIGIN))), '')
-            if image:
-                store['image'] = image
-        stores.append(store)
-    return stores
+    row = request_json(f'{YD_ORIGIN}/api/store/{MAIN_STORE}')
+    if not isinstance(row, dict) or row.get('storeNo') != MAIN_STORE:
+        raise YDContentError(f'YD returned invalid details for store {MAIN_STORE}.')
+    if not is_published(row):
+        return []
+    name = translated(first_text(row, ('nameKr',)), first_text(row, ('nameVn',)), first_text(row, ('nameEn',)))
+    address = first_text(row, ('address', 'addressDetail'))
+    if not (name and address):
+        raise YDContentError(f'YD did not provide a public name and address for store {MAIN_STORE}.')
+    store = {'name': name, 'address': address}
+    phone = first_text(row, ('phone',))
+    if phone:
+        local_phone = re.fullmatch(r'84\+(0[0-9]{9})', phone)
+        store['phone'] = local_phone.group(1) if local_phone else phone
+    hours = public_store_hours(row)
+    if hours:
+        store['hours'] = hours
+    files = row.get('files')
+    if isinstance(files, list):
+        image = next((url for file in files if (url := public_url(file_image(file), YD_ORIGIN))), '')
+        if image:
+            store['image'] = image
+    return [store]
+
+
+def homepage_listing(path, keep, count, **params):
+    selected = []
+    page = 1
+    total = 1
+    while page <= min(total, 20) and len(selected) < count:
+        rows, total = get_listing(path, limit=50, page=page, **params)
+        selected.extend(row for row in rows if is_published(row) and keep(row))
+        page += 1
+    return selected[:count]
 
 
 def fetch_public_content():
-    raw_banners, _ = get_listing('/admin/banner', limit=10, page=1)
-    raw_notices, _ = get_listing('/admin/notice', limit=10, page=1)
-    raw_promotions, _ = get_listing('/admin/promo', limit=50, page=1, startDate='', endDate='', searchText='')
+    raw_banners = homepage_listing('/admin/banner', banner_for_main_store, 10)
+    raw_promotions = homepage_listing('/admin/promo', promotion_for_main_store, 5,
+                                      startDate='', endDate='', searchText='')
     banners = [
         {
+            'store_no': row.get('storeNo'),
             'title': first_text(row, ('titleKr', 'titleVn', 'title')),
             'image_url': file_image(row.get('fileKr')) or file_image(row.get('file')),
             'image_url_vn': file_image(row.get('fileVn')),
-            'link_url': first_text(row, ('linkUrl', 'url', 'targetUrl')),
+            'link_url': public_url(first_text(row, ('linkUrl', 'url', 'targetUrl')), SHOP_ORIGIN),
         }
-        for row in raw_banners if is_published(row)
+        for row in raw_banners
     ]
-    notices = [adapt_notice(row) for row in raw_notices if is_published(row)]
-    notices.extend(adapt_notice(row, is_promotion=True) for row in raw_promotions
-                   if is_published(row) and str(row.get('storeNo')) in PROMOTION_STORES)
     content = normalize_feed(
-        {'ok': True, 'banners': banners, 'new_products': fetch_public_products(), 'notices': notices},
+        {
+            'ok': True,
+            'banners': banners,
+            'new_products': fetch_public_products(),
+            'promotions': [adapt_promotion(row) for row in raw_promotions],
+        },
         YD_ORIGIN,
     )
     content['stores'] = fetch_public_stores()

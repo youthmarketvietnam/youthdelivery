@@ -8,11 +8,6 @@
     "no_results": "검색 결과가 없습니다.",
     "menu": "메뉴",
     "contact_open": "새 탭에서 문의 양식 열기",
-    "yd_notices": {
-      "nav_notice": "공지·프로모션",
-      "notice_title": "공지·프로모션",
-      "notice_empty": "표시할 공지가 없습니다."
-    },
     "banner_controls": {
       "region": "청년마켓 배너",
       "previous": "이전 배너",
@@ -31,11 +26,6 @@
     "no_results": "Không tìm thấy kết quả.",
     "menu": "Menu",
     "contact_open": "Mở biểu mẫu trong thẻ mới",
-    "yd_notices": {
-      "nav_notice": "Thông báo và khuyến mãi",
-      "notice_title": "Thông báo và khuyến mãi",
-      "notice_empty": "Chưa có thông báo."
-    },
     "banner_controls": {
       "region": "Banner Youth Market",
       "previous": "Banner trước",
@@ -54,11 +44,6 @@
     "no_results": "No matching stores.",
     "menu": "Menu",
     "contact_open": "Open the form in a new tab",
-    "yd_notices": {
-      "nav_notice": "Notices and promotions",
-      "notice_title": "Notices and promotions",
-      "notice_empty": "No notices are available."
-    },
     "banner_controls": {
       "region": "Youth Market banners",
       "previous": "Previous banner",

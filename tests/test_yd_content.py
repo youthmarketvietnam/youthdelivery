@@ -20,6 +20,7 @@ def feed():
         'ok': True,
         'banners': [{
             'title': 'New banner',
+            'link_url': 'https://user.youthmarketvn.com/shop/1/product',
             'image_url': 'uploads/banner-ko.jpg',
             'image_url_vn': '/uploads/banner-vi.jpg',
         }],
@@ -31,8 +32,10 @@ def feed():
             'image_url': 'https://cdn.example.com/product.jpg?api_key=private',
             'barcode': 'private-product-barcode',
         }],
-        'notices': [{
-            'title': 'New notice',
+        'notices': [{'title': 'General announcement only', 'store_no': 1}],
+        'promotions': [{
+            'store_no': 1,
+            'title': 'New promotion',
             'body': '<p>Read <b>this</b></p><script>never publish raw script</script>',
             'body_vn': 'Thông báo mới',
             'published_at': '2026-12-30 11:37:00',
@@ -59,7 +62,8 @@ class YDContentTests(unittest.TestCase):
             self.assertIn('Thông báo mới' if lang == 'vi' else 'Read this', page)
             self.assertIn('2026-12-30', page)
             self.assertIn('id="inquiryForm"', page)
-            for private in ('api_key=private', 'private-product-barcode', 'unrequested-data', 'never publish raw script'):
+            for private in ('api_key=private', 'private-product-barcode', 'unrequested-data',
+                            'never publish raw script', 'General announcement only'):
                 self.assertNotIn(private, page)
 
     def test_failed_or_missing_selected_source_stops_refresh(self):
@@ -74,8 +78,7 @@ class YDContentTests(unittest.TestCase):
             normalize_feed(sources, URL)
 
         sources = feed()
-        sources['notices'] = []
-        sources['promotions'] = [{'title': 'An old promotion'}]
+        sources['promotions'] = [{'title': 'Unassigned promotion'}, {'title': 'An Phu promotion', 'store_no': 3}]
         self.assertEqual(normalize_feed(sources, URL)['promotions'], [])
 
     @patch('yd_content.request_json')
@@ -95,28 +98,30 @@ class YDContentTests(unittest.TestCase):
             self.assertEqual(parsed.hostname, 'server.youthmarketvn.com')
             if parsed.path == '/admin/banner':
                 return listing([
-                    {'isActive': True, 'titleKr': 'Homepage banner', 'fileKr': {'storedFileName': 'public.png'}},
-                    {'isActive': False, 'titleKr': 'Hidden banner', 'fileKr': {'storedFileName': 'hidden.png'}},
+                    {'isActive': True, 'titleKr': 'Homepage banner', 'url': '/shop/1/product',
+                     'fileKr': {'storedFileName': 'public.png'}},
+                    {'isActive': True, 'titleKr': 'An Phu banner', 'url': '/shop/3/product',
+                     'fileKr': {'storedFileName': 'other.png'}},
+                    {'isActive': True, 'titleKr': 'General banner', 'url': '/main',
+                     'fileKr': {'storedFileName': 'general.png'}},
+                    {'isActive': False, 'titleKr': 'Hidden banner', 'url': '/shop/1/product',
+                     'fileKr': {'storedFileName': 'hidden.png'}},
                 ])
-            if parsed.path == '/admin/notice':
-                return listing([{'isShow': True, 'titleKr': 'A real notice', 'contentKr': 'Public message'}])
             if parsed.path == '/admin/promo':
                 return listing([
-                    {'isActive': True, 'isShow': True, 'storeNo': 3, 'contentKr': 'Published store promo'},
+                    {'isActive': True, 'isShow': True, 'storeNo': 1, 'contentKr': 'Sky Garden promo'},
+                    {'isActive': True, 'isShow': True, 'storeNo': 3, 'contentKr': 'An Phu promo'},
                     {'isActive': True, 'isShow': True, 'storeNo': 42, 'contentKr': 'Other store promo'},
                     {'isActive': True, 'isShow': False, 'storeNo': 1, 'contentKr': 'Private draft'},
                 ])
-            if parsed.path in ('/api/store/1', '/api/store/3'):
-                number = int(parsed.path.rsplit('/', 1)[1])
+            if parsed.path == '/api/store/1':
                 return {
-                    'storeNo': number, 'isShow': True, 'isActive': True, 'isWork': number == 1,
-                    'nameKr': '스카이가든점' if number == 1 else '안푸점',
-                    'nameVn': 'Sky Garden' if number == 1 else 'An Phu',
-                    'nameEn': 'Sky Garden' if number == 1 else 'An Phu',
-                    'address': '94 Le Van Thiem' if number == 1 else '13 Duong so 14',
+                    'storeNo': 1, 'isShow': True, 'isActive': True, 'isWork': True,
+                    'nameKr': '스카이가든점', 'nameVn': 'Sky Garden', 'nameEn': 'Sky Garden',
+                    'address': '94 Le Van Thiem',
                     'phone': '84+0123456789',
                     'businessSchedule': [{'day': 'WEEK', 'open': '07:00:00', 'close': '23:40:00'}],
-                    'files': [{'storedFileName': f'store-{number}.jpg'}],
+                    'files': [{'storedFileName': 'store-1.jpg'}],
                 }
             if parsed.path == '/api/store/1/product-categories':
                 return [
@@ -144,25 +149,30 @@ class YDContentTests(unittest.TestCase):
         filtered = fetch_content()
         self.assertEqual([item['alt'] for item in filtered['banners']], ['Homepage banner'])
         self.assertTrue(filtered['banners'][0]['image'].endswith('/origin/public.png'))
-        self.assertEqual([item['title'] for item in filtered['promotions']], ['A real notice', 'Published store promo'])
+        self.assertEqual(filtered['banners'][0]['link'], 'https://user.youthmarketvn.com/shop/1/product')
+        self.assertEqual([item['title'] for item in filtered['promotions']], ['Sky Garden promo'])
+        self.assertEqual(filtered['promotions'][0]['link'], 'https://user.youthmarketvn.com/shop/1/product')
         products = filtered['new_products']
         self.assertEqual([item['name'] if isinstance(item['name'], str) else item['name']['ko'] for item in products],
                          ['Newest item', 'New item', 'Earlier new item'])
         self.assertEqual(products[1]['name']['vi'], 'Mặt hàng mới')
         self.assertEqual(products[1]['category'], 'Snacks')
         self.assertEqual(products[1]['price'], 16900)
-        self.assertEqual([store['name']['ko'] for store in filtered['stores']], ['스카이가든점', '안푸점'])
-        self.assertEqual(filtered['stores'][1]['name']['en'], 'An Phu')
-        self.assertEqual(filtered['stores'][1]['address'], '13 Duong so 14')
-        self.assertEqual(filtered['stores'][1]['hours'], '07:00 - 23:40')
-        self.assertEqual(filtered['stores'][1]['phone'], '0123456789')
-        self.assertTrue(filtered['stores'][1]['image'].endswith('/origin/store-3.jpg'))
+        self.assertEqual([store['name']['ko'] for store in filtered['stores']], ['스카이가든점'])
+        self.assertEqual(filtered['stores'][0]['name']['en'], 'Sky Garden')
+        self.assertEqual(filtered['stores'][0]['address'], '94 Le Van Thiem')
+        self.assertEqual(filtered['stores'][0]['hours'], '07:00 - 23:40')
+        self.assertEqual(filtered['stores'][0]['phone'], '0123456789')
+        self.assertTrue(filtered['stores'][0]['image'].endswith('/origin/store-1.jpg'))
         build.build(output=OUTPUT, synced_content=filtered)
         english = (OUTPUT / 'en/index.html').read_text(encoding='utf-8')
-        self.assertIn('data-name="An Phu"', english)
-        self.assertIn('data-address="13 Duong so 14"', english)
-        self.assertIn('data-embed="https://www.google.com/maps?q=13+Duong+so+14', english)
-        self.assertEqual(request.call_count, 9)
+        korean = (OUTPUT / 'ko/index.html').read_text(encoding='utf-8')
+        self.assertIn('data-name="Sky Garden"', english)
+        self.assertIn('data-address="94 Le Van Thiem"', english)
+        self.assertIn('data-embed="https://www.google.com/maps?q=94+Le+Van+Thiem', english)
+        self.assertIn('href="#notice">프로모션</a>', korean)
+        self.assertNotIn('공지·프로모션', korean)
+        self.assertEqual(request.call_count, 7)
 
     @patch('yd_content.build_opener')
     def test_fetch_sends_header_only_to_configured_https_url(self, opener_factory):
