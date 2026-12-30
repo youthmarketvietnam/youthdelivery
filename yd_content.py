@@ -17,6 +17,7 @@ YD_ORIGIN = 'https://server.youthmarketvn.com'
 IMAGE_ORIGIN = 'https://union-global.s3.ap-east-1.amazonaws.com/origin/'
 SHOP_ORIGIN = 'https://user.youthmarketvn.com'
 MAIN_STORE = 1
+LISTED_BRANCHES = (MAIN_STORE, 3)
 NEW_PRODUCT_LIMIT = 30
 
 
@@ -423,29 +424,32 @@ def public_store_hours(row):
 
 
 def fetch_public_stores():
-    row = request_json(f'{YD_ORIGIN}/api/store/{MAIN_STORE}')
-    if not isinstance(row, dict) or row.get('storeNo') != MAIN_STORE:
-        raise YDContentError(f'YD returned invalid details for store {MAIN_STORE}.')
-    if not is_published(row):
-        return []
-    name = translated(first_text(row, ('nameKr',)), first_text(row, ('nameVn',)), first_text(row, ('nameEn',)))
-    address = first_text(row, ('address', 'addressDetail'))
-    if not (name and address):
-        raise YDContentError(f'YD did not provide a public name and address for store {MAIN_STORE}.')
-    store = {'name': name, 'address': address}
-    phone = first_text(row, ('phone',))
-    if phone:
-        local_phone = re.fullmatch(r'84\+(0[0-9]{9})', phone)
-        store['phone'] = local_phone.group(1) if local_phone else phone
-    hours = public_store_hours(row)
-    if hours:
-        store['hours'] = hours
-    files = row.get('files')
-    if isinstance(files, list):
-        image = next((url for file in files if (url := public_url(file_image(file), YD_ORIGIN))), '')
-        if image:
-            store['image'] = image
-    return [store]
+    stores = []
+    for store_no in LISTED_BRANCHES:
+        row = request_json(f'{YD_ORIGIN}/api/store/{store_no}')
+        if not isinstance(row, dict) or row.get('storeNo') != store_no:
+            raise YDContentError(f'YD returned invalid details for store {store_no}.')
+        if not is_published(row):
+            continue
+        name = translated(first_text(row, ('nameKr',)), first_text(row, ('nameVn',)), first_text(row, ('nameEn',)))
+        address = first_text(row, ('address', 'addressDetail'))
+        if not (name and address):
+            raise YDContentError(f'YD did not provide a public name and address for store {store_no}.')
+        store = {'name': name, 'address': address}
+        phone = first_text(row, ('phone',))
+        if phone:
+            local_phone = re.fullmatch(r'84\+(0[0-9]{9})', phone)
+            store['phone'] = local_phone.group(1) if local_phone else phone
+        hours = public_store_hours(row)
+        if hours:
+            store['hours'] = hours
+        files = row.get('files')
+        if isinstance(files, list):
+            image = next((url for file in files if (url := public_url(file_image(file), YD_ORIGIN))), '')
+            if image:
+                store['image'] = image
+        stores.append(store)
+    return stores
 
 
 def homepage_listing(path, keep, count, **params):

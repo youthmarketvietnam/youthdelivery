@@ -114,14 +114,16 @@ class YDContentTests(unittest.TestCase):
                     {'isActive': True, 'isShow': True, 'storeNo': 42, 'contentKr': 'Other store promo'},
                     {'isActive': True, 'isShow': False, 'storeNo': 1, 'contentKr': 'Private draft'},
                 ])
-            if parsed.path == '/api/store/1':
+            if parsed.path in ('/api/store/1', '/api/store/3'):
+                number = int(parsed.path.rsplit('/', 1)[1])
+                name = 'Sky Garden' if number == 1 else 'An Phu'
                 return {
-                    'storeNo': 1, 'isShow': True, 'isActive': True, 'isWork': True,
-                    'nameKr': '스카이가든점', 'nameVn': 'Sky Garden', 'nameEn': 'Sky Garden',
-                    'address': '94 Le Van Thiem',
+                    'storeNo': number, 'isShow': True, 'isActive': True, 'isWork': number == 1,
+                    'nameKr': '스카이가든점' if number == 1 else '안푸점', 'nameVn': name, 'nameEn': name,
+                    'address': '94 Le Van Thiem' if number == 1 else '13 Duong so 14',
                     'phone': '84+0123456789',
                     'businessSchedule': [{'day': 'WEEK', 'open': '07:00:00', 'close': '23:40:00'}],
-                    'files': [{'storedFileName': 'store-1.jpg'}],
+                    'files': [{'storedFileName': f'store-{number}.jpg'}],
                 }
             if parsed.path == '/api/store/1/product-categories':
                 return [
@@ -158,7 +160,7 @@ class YDContentTests(unittest.TestCase):
         self.assertEqual(products[1]['name']['vi'], 'Mặt hàng mới')
         self.assertEqual(products[1]['category'], 'Snacks')
         self.assertEqual(products[1]['price'], 16900)
-        self.assertEqual([store['name']['ko'] for store in filtered['stores']], ['스카이가든점'])
+        self.assertEqual([store['name']['ko'] for store in filtered['stores']], ['스카이가든점', '안푸점'])
         self.assertEqual(filtered['stores'][0]['name']['en'], 'Sky Garden')
         self.assertEqual(filtered['stores'][0]['address'], '94 Le Van Thiem')
         self.assertEqual(filtered['stores'][0]['hours'], '07:00 - 23:40')
@@ -168,11 +170,13 @@ class YDContentTests(unittest.TestCase):
         english = (OUTPUT / 'en/index.html').read_text(encoding='utf-8')
         korean = (OUTPUT / 'ko/index.html').read_text(encoding='utf-8')
         self.assertIn('data-name="Sky Garden"', english)
+        self.assertIn('data-name="An Phu"', english)
         self.assertIn('data-address="94 Le Van Thiem"', english)
         self.assertIn('data-embed="https://www.google.com/maps?q=94+Le+Van+Thiem', english)
+        self.assertIn('data-embed="https://www.google.com/maps?q=13+Duong+so+14', english)
         self.assertIn('href="#notice">프로모션</a>', korean)
         self.assertNotIn('공지·프로모션', korean)
-        self.assertEqual(request.call_count, 7)
+        self.assertEqual(request.call_count, 8)
 
     @patch('yd_content.build_opener')
     def test_fetch_sends_header_only_to_configured_https_url(self, opener_factory):
